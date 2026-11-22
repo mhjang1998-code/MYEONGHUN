@@ -23,6 +23,9 @@
     .controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
     label { display:block; font-size:12px; font-weight:650; color:#4b6165; } label select,label input { margin-top:5px; width:100%; padding:8px 10px; }
     .range { display:flex; gap:8px; align-items:center; } .range input { width:100%; }
+    .weekpick { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; } .weekpick[hidden] { display:none; }
+    .weekpick button { min-height:44px; padding:0 14px; border:1px solid #c5d2d0; border-radius:22px; background:#fff; color:#19262b; font:inherit; font-size:14px; }
+    .weekpick button[aria-pressed="true"] { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
     .toggle { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; font-weight:400; color:#19262b; } .toggle input { width:20px; min-height:20px; margin:0; accent-color:#176f65; }
     .notice { min-height:20px; margin:12px 0; font-size:13px; color:#176f65; } .error { color:#b43e36; }
     .list { margin-top:8px; border-top:1px solid #d7e0dd; }
@@ -56,6 +59,7 @@
     <label>속도<select id="rate"><option value="0.8">0.8배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
     <label id="groupLabel" hidden>Day<select id="group"></select></label>
     <label id="weekLabel">주차<select id="week"><option value="auto">이번 주 (자동)</option><option value="all">전체 (주차 없이)</option></select></label>
+    <div id="weekPick" class="weekpick" hidden role="group" aria-label="들을 주차 고르기"></div>
     <label id="startLabel">시작일<input id="startDate" type="date"></label>
     <label class="toggle" id="reviewLabel"><input id="review" type="checkbox" checked>지난 주 못 외운 것 포함</label>
     <label id="rangeLabel">구간<span class="range"><input id="from" type="number" min="1" inputmode="numeric" aria-label="시작 번호"> ~ <input id="to" type="number" min="1" inputmode="numeric" aria-label="끝 번호"></span></label>
@@ -142,14 +146,15 @@
     audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
   }
 
-  let deckId = new URLSearchParams(location.search).get('deck') || store('sentenceDeck') || 's300';
+  // The app always opens on the 300 sentences; the other tab is one tap away.
+  let deckId = new URLSearchParams(location.search).get('deck') || 's300';
   if (!DECKS[deckId]) deckId = 's300';
   const deck = () => DECKS[deckId];
   const prefKey = () => deckId === 's300' ? 'sentencePrefsV1' : 'sentencePrefsV1:' + deckId;
   let prefs = {}, loadToken = 0;
   const state = { items: [], queue: [], index: -1, current: null, revealed: new Set(), plays: {} };
   const audio = $('audio');
-  function savePrefs() { store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -165,20 +170,35 @@
     const days = Math.floor((Date.parse(todayKey()) - Date.parse(start)) / 86400000);
     return Math.min(Math.max(1, weekCount()), Math.max(1, Math.floor(days / 7) + 1));
   }
-  function activeWeek() { if (deck().perGroup) return 0; const value = $('week').value; return value === 'all' ? 0 : value === 'auto' ? autoWeek() : Number(value); }
+  // The weeks being studied: this week, one chosen week, or any mix picked by hand (1주차 + 4주차 ...).
+  const picked = new Set();
+  function activeWeeks() {
+    if (deck().perGroup) return [];
+    const value = $('week').value;
+    return value === 'all' ? [] : value === 'auto' ? [autoWeek()] : value === 'pick' ? [...picked].sort((a, b) => a - b) : [Number(value)];
+  }
+  function weekPicker() {
+    $('weekPick').replaceChildren(...Array.from({ length: weekCount() }, (_, i) => {
+      const button = document.createElement('button'), [a, b] = weekRange(i + 1);
+      button.type = 'button'; button.dataset.week = i + 1; button.textContent = (i + 1) + '주차'; button.title = a + '–' + b + '번';
+      button.setAttribute('aria-pressed', String(picked.has(i + 1)));
+      return button;
+    }));
+  }
   function weekControls() {
     const value = $('week').value, auto = value === 'auto' ? autoWeek() : 0;
     $('weekLabel').hidden = !!deck().perGroup;
+    $('weekPick').hidden = !!deck().perGroup || value !== 'pick';
     if (deck().perGroup) { $('rangeLabel').hidden = $('startLabel').hidden = $('reviewLabel').hidden = true; return; }
-    $('rangeLabel').hidden = value !== 'all'; $('startLabel').hidden = value !== 'auto'; $('reviewLabel').hidden = value === 'all';
+    $('rangeLabel').hidden = value !== 'all'; $('startLabel').hidden = value !== 'auto'; $('reviewLabel').hidden = value === 'all' || value === 'pick';
     $('week').options[0].textContent = '이번 주 (자동' + (auto && weekCount() ? ' · ' + auto + '주차' : '') + ')';
   }
   function inRange(item) {
     const group = $('group').value; if (group && item.group !== group) return false;
-    const week = activeWeek();
-    if (!week) { const from = Number($('from').value) || 1, to = Number($('to').value) || Infinity; return item.no >= from && item.no <= to; }
-    const own = weekOf(item.no);
-    return own === week || ($('review').checked && own < week && item.state !== '외움');
+    const weeks = activeWeeks(), own = weekOf(item.no);
+    if ($('week').value === 'pick' && !deck().perGroup) return weeks.includes(own);
+    if (!weeks.length) { const from = Number($('from').value) || 1, to = Number($('to').value) || Infinity; return item.no >= from && item.no <= to; }
+    return own === weeks[0] || ($('review').checked && own < weeks[0] && item.state !== '외움');
   }
   const wanted = item => inRange(item) && ($('filter').value === 'all' || item.state !== '외움');
   function buildQueue() {
@@ -269,7 +289,7 @@
   const subText = item => masked(item) ? (deck().sub === 'en' ? '영어 보기 (눌러서 확인)' : '뜻 보기 (눌러서 확인)') : item[deck().sub];
   function showNow() {
     const item = state.current; $('player').hidden = !state.items.length;
-    $('nowNo').textContent = item ? item.no + '번' + (activeWeek() ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개' : '재생할 항목을 고르거나 ▶를 누르세요';
+    $('nowNo').textContent = item ? item.no + '번' + (activeWeeks().length ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개' : '재생할 항목을 고르거나 ▶를 누르세요';
     $('nowMain').textContent = item ? item[deck().main] : '';
     $('nowSub').textContent = item ? subText(item) : ''; $('nowSub').classList.toggle('masked', !!item && masked(item));
     $('nowEx').textContent = item && item.example ? item.example + (masked(item) ? '' : '  ' + item.exampleKo) : '';
@@ -286,9 +306,9 @@
       $('summary').textContent = '외움 ' + done + ' / ' + total + '개 · ' + $('group').value + ' ' + ownDone + ' / ' + own.length + '개';
       $('bar').style.width = own.length ? (ownDone / own.length * 100) + '%' : '0'; return;
     }
-    const week = activeWeek(), [a, b] = week ? weekRange(week) : [0, 0];
-    const weekDone = week ? state.items.filter(item => weekOf(item.no) === week && item.state === '외움').length : 0;
-    $('summary').textContent = '외움 ' + done + ' / ' + total + '개' + (week ? ' · ' + week + '주차(' + a + '–' + b + ') ' + weekDone + ' / ' + (b - a + 1) + '개' : ' · 남은 ' + (total - done) + '개');
+    const weeks = activeWeeks(), own = state.items.filter(item => weeks.includes(weekOf(item.no)));
+    const label = weeks.length === 1 ? weeks[0] + '주차(' + weekRange(weeks[0]).join('–') + ')' : weeks.join('·') + '주차';
+    $('summary').textContent = '외움 ' + done + ' / ' + total + '개' + (weeks.length ? ' · ' + label + ' ' + own.filter(item => item.state === '외움').length + ' / ' + own.length + '개' : $('week').value === 'pick' ? ' · 들을 주차를 골라 주세요' : ' · 남은 ' + (total - done) + '개');
     $('bar').style.width = total ? (done / total * 100) + '%' : '0';
   }
   function row(item) {
@@ -327,6 +347,12 @@
   ['nowNo', 'nowMain'].forEach(id => $(id).addEventListener('click', () => scrollToCurrent(true)));
   $('nowSub').addEventListener('click', () => { if (state.current) { state.revealed.add(state.current.no); showNow(); } });
   $('group').addEventListener('change', () => { if (deck().perGroup) { state.current = null; loadAudio(++loadToken, (groupAudio || {})[$('group').value]); } });
+  $('weekPick').addEventListener('click', event => {
+    const button = event.target.closest('button[data-week]'); if (!button) return;
+    const week = Number(button.dataset.week); picked.has(week) ? picked.delete(week) : picked.add(week);
+    button.setAttribute('aria-pressed', String(picked.has(week)));
+    buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs();
+  });
   ['filter', 'order', 'from', 'to', 'group', 'week', 'startDate', 'review'].forEach(id => $(id).addEventListener('change', () => { weekControls(); buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); }));
   $('mode').addEventListener('change', savePrefs);
   $('rate').addEventListener('change', () => { audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; savePrefs(); });
@@ -334,7 +360,7 @@
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
     if (tab.dataset.deck === deckId) return;
     flushPlays(); savePrefs(); audio.pause();
-    deckId = tab.dataset.deck; store('sentenceDeck', deckId); history.replaceState(null, '', '?deck=' + deckId); loadDeck();
+    deckId = tab.dataset.deck; history.replaceState(null, '', location.pathname); loadDeck();
   }));
 
   function setup(message) {
@@ -368,9 +394,10 @@
       $('group').replaceChildren(...(deck().perGroup ? [] : [new Option('전체', '')]), ...groups.map(g => new Option(g + (deck().perGroup && !(data.audio.groups || {})[g] ? ' (준비 중)' : ''), g)));
       $('group').value = groups.includes(prefs.group) ? prefs.group : deck().perGroup ? (groups[0] || '') : '';
       groupAudio = data.audio.groups || null;
-      $('week').replaceChildren($('week').options[0], $('week').options[1], ...Array.from({ length: weekCount() }, (_, i) => { const [a, b] = weekRange(i + 1); return new Option((i + 1) + '주차 (' + a + '–' + b + ')', String(i + 1)); }));
+      $('week').replaceChildren($('week').options[0], $('week').options[1], new Option('여러 주차 골라서 듣기', 'pick'), ...Array.from({ length: weekCount() }, (_, i) => { const [a, b] = weekRange(i + 1); return new Option((i + 1) + '주차 (' + a + '–' + b + ')', String(i + 1)); }));
       $('week').value = [...$('week').options].some(o => o.value === prefs.week) ? prefs.week : 'auto';
-      weekControls();
+      picked.clear(); (prefs.weeks || []).forEach(w => { if (w >= 1 && w <= weekCount()) picked.add(Number(w)); });
+      weekPicker(); weekControls();
       if (deck().perGroup) { $('from').value = ''; $('to').value = ''; }
       else { if (!$('from').value) $('from').value = 1; if (!$('to').value && state.items.length) $('to').value = state.items[state.items.length - 1].no; }
       render(); buildQueue();

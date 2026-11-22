@@ -185,11 +185,42 @@ test('weekly plan: the start date picks this week (50 sentences) and adds earlie
 
 test('weekly plan: picking a week by hand, and the last week holds the remainder', async () => {
   const { page, context } = await open(null, { items: WEEKS, prefs: { review: false } });
-  assert.deepStrictEqual(await page.$$eval('#week option', o => o.map(x => x.textContent)).then(l => l.slice(2)), ['1주차 (1–50)', '2주차 (51–100)', '3주차 (101–120)']);
+  assert.deepStrictEqual(await page.$$eval('#week option', o => o.map(x => x.textContent)).then(l => l.slice(3)), ['1주차 (1–50)', '2주차 (51–100)', '3주차 (101–120)']);
   await page.selectOption('#week', '3');
   const rows = await listed(page);
   assert.strictEqual(rows.length, 20); assert.strictEqual(rows[0], 101);
   assert.ok(await page.$eval('#startLabel', n => n.hidden));
+  await context.close();
+});
+
+test('weekly plan: several weeks picked by hand are studied together and remembered', async () => {
+  const { page, context } = await open(null, { items: WEEKS, prefs: { filter: 'all' } });
+  await page.selectOption('#week', 'pick');
+  assert.strictEqual((await listed(page)).length, 0);
+  assert.match(await page.textContent('#summary'), /들을 주차를 골라 주세요/);
+  await page.click('#weekPick [data-week="1"]'); await page.click('#weekPick [data-week="3"]');
+  const rows = await listed(page);
+  assert.strictEqual(rows.length, 70);
+  assert.ok(rows.includes(1) && rows.includes(50) && !rows.includes(51) && rows.includes(101) && rows.includes(120));
+  assert.match(await page.textContent('#summary'), /1·3주차 1 \/ 70개/);
+  assert.ok(await page.$eval('#reviewLabel', n => n.hidden));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1')));
+  assert.strictEqual(saved.week, 'pick'); assert.deepStrictEqual(saved.weeks.sort(), [1, 3]);
+  await context.close();
+  const again = await open(null, { items: WEEKS, prefs: { filter: 'all', week: 'pick', weeks: [1, 3] } });
+  assert.strictEqual(await again.page.inputValue('#week'), 'pick');
+  assert.strictEqual((await listed(again.page)).length, 70);
+  await again.page.click('#weekPick [data-week="1"]');
+  assert.strictEqual((await listed(again.page))[0], 101);
+  await again.context.close();
+});
+
+test('the app opens on the 300 sentences even after the TOEIC tab was used last', async () => {
+  const { page, context } = await open();
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.querySelector('[data-deck="toeic"]').getAttribute('aria-selected') === 'true');
+  await page.reload();
+  assert.strictEqual(await page.getAttribute('[data-deck="s300"]', 'aria-selected'), 'true');
   await context.close();
 });
 
