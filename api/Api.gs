@@ -1,4 +1,4 @@
-// JSON API for the GitHub Pages study app (docs/index.html) and the audio workflow.
+// JSON API for the GitHub Pages study app (docs/words.html) and the audio workflow.
 // Deploy as a web app: Execute as "Me", Who has access "Anyone". Every call needs the API_KEY script property.
 
 function doGet() {

@@ -49,7 +49,7 @@
 </head>
 <body>
 <main class="app">
-  <header><div><h1 id="title">반복 듣기</h1><div class="meta" id="summary">불러오는 중</div></div><a href="./">단어장으로</a></header>
+  <header><div><h1 id="title">반복 듣기</h1><div class="meta" id="summary">불러오는 중</div></div><a href="words.html">단어장으로</a></header>
   <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
   <div class="progress" aria-hidden="true"><div id="bar"></div></div>
   <div class="controls" id="controls">
@@ -127,7 +127,7 @@
   // Clip bundle (scripts/sentences/bundle.py): 'SCB1', index length, JSON index {no: [aOffset, aLength, bOffset, bLength]},
   // then one small audio file per sentence part (a = Korean prompt, b = English). iOS cannot seek inside one long
   // downloaded track, so each part is played as its own file and no seeking is needed.
-  let clips = null, clipBlob = null, clipUrl = '', clipPart = 'a';
+  let clips = null, clipBlob = null;
   async function readBundle(blob) {
     clips = null; clipBlob = null;
     const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
@@ -136,15 +136,128 @@
     clips = JSON.parse(await blob.slice(8, 8 + length).text()); clipBlob = blob.slice(8 + length);
     return true;
   }
-  function playClip(item, part) {
-    const entry = clips[item.no]; if (!entry) { next(1); return; }
+  // With the screen off, iOS freezes the page the moment sound stops, so starting a new file after every clip
+  // sometimes never happened: playback stopped, or the lock screen showed "playing" with no sound. The coming
+  // minutes of clips are therefore joined into one WAV that plays without a break, and the one after it is made
+  // ahead of time so the hand-over at its end needs no waiting.
+  const RATE = 22050, GAP = 0.25, programSeconds = () => window.PROGRAM_SECONDS || 480;
+  const pcm = new Map();
+  let decoder = null, program = null, upcoming = null, nowSeg = null, seekGoal = null;
+  function wav(chunks) {
+    const size = chunks.reduce((sum, c) => sum + c.byteLength, 0), head = new DataView(new ArrayBuffer(44));
+    const text = (at, value) => [...value].forEach((ch, i) => head.setUint8(at + i, ch.charCodeAt(0)));
+    text(0, 'RIFF'); head.setUint32(4, 36 + size, true); text(8, 'WAVEfmt '); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+    head.setUint32(24, RATE, true); head.setUint32(28, RATE * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true); text(36, 'data'); head.setUint32(40, size, true);
+    return new Blob([head, ...chunks], { type: 'audio/wav' });
+  }
+  const quiet = new Int16Array(Math.round(RATE * GAP)), quietUrl = URL.createObjectURL(wav([new Int16Array(RATE)]));
+  async function clipPcm(no, part) {
+    const key = no + part; if (pcm.has(key)) return pcm.get(key);
+    const entry = clips[no]; if (!entry) return null;
     const [offset, length] = part === 'a' ? entry.slice(0, 2) : entry.slice(2, 4);
-    if (clipUrl) URL.revokeObjectURL(clipUrl);
-    clipPart = part; clipUrl = URL.createObjectURL(clipBlob.slice(offset, offset + length, 'audio/mp4'));
-    audio.dataset.clip = item.no + part; audio.src = clipUrl;
+    let samples = null;
+    try {
+      if (!decoder) {   // older Safari only makes decoders at 44.1 kHz and up; the samples are thinned to RATE below
+        const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        try { decoder = new Decoder(1, 1, RATE); } catch (error) { decoder = new Decoder(1, 1, 44100); }
+      }
+      const bytes = await clipBlob.slice(offset, offset + length).arrayBuffer();
+      const buffer = await new Promise((resolve, reject) => { const made = decoder.decodeAudioData(bytes, resolve, reject); if (made && made.catch) made.catch(reject); });
+      const step = buffer.sampleRate / RATE, data = buffer.getChannelData(0);
+      samples = new Int16Array(Math.floor(data.length / step));
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.max(-1, Math.min(1, data[Math.floor(i * step)])) * 32767;
+    } catch (error) {}
+    if (pcm.size > 500) pcm.clear();
+    pcm.set(key, samples); return samples;
+  }
+  const partsOf = item => { const [from, to] = segment(item); return from === item.enStart ? ['b'] : to === item.end ? ['a', 'b'] : ['a']; };
+  // Joins the sentences from queue[index] on, pass after pass, until the program is long enough.
+  async function buildProgram(queue, index, current) {
+    const segs = [], chunks = []; let t = 0, added = 0;
+    queue = queue.slice();
+    while (t < programSeconds() && segs.length < 600) {
+      if (index >= queue.length) { if (segs.length && !added) break; queue = freshQueue(); index = 0; added = 0; if (!queue.length) break; }
+      const item = queue[index++], start = t;
+      if (segs.length && !wanted(item)) continue;
+      for (const part of partsOf(item)) {
+        const samples = await clipPcm(item.no, part); if (!current()) return null;
+        if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; }
+      }
+      if (t > start) { segs.push({ item, start, end: t }); added++; } else if (!segs.length && index >= queue.length) break;
+    }
+    return segs.length ? { url: URL.createObjectURL(wav(chunks)), segs, queue, index } : null;
+  }
+  function prepareNext() {
+    const mine = upcoming = { ready: null, done: false };
+    mine.promise = buildProgram(program.queue, program.index, () => upcoming === mine).then(made => {
+      if (upcoming !== mine) { if (made) URL.revokeObjectURL(made.url); return null; }
+      mine.ready = made; mine.done = true; return made;
+    });
+  }
+  function begin(made) {
+    const old = program; program = made; seekGoal = null; nowSeg = made.segs[0];
+    audio.loop = false; audio.src = made.url;
     audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1;
     audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
+    if (old) URL.revokeObjectURL(old.url);
+    announce(made.segs[0].item); prepareNext();
   }
+  function finished() { audio.pause(); state.current = null; showNow(); notice('🎉 이 구간을 모두 외웠어요! "전체"로 바꾸면 다시 들을 수 있습니다.'); }
+  const onProgram = () => !!program && audio.getAttribute('src') === program.url;
+  async function startAt(item) {
+    const mine = upcoming = { ready: null, done: false };
+    // The first play must start inside the tap itself (iOS), so a silent second plays while the program is made.
+    if (audio.paused) { audio.loop = true; audio.src = quietUrl; audio.play().catch(() => {}); }
+    const made = await buildProgram(state.queue, Math.max(0, state.queue.indexOf(item)), () => upcoming === mine);
+    if (upcoming !== mine) { if (made) URL.revokeObjectURL(made.url); return; }
+    if (made) begin(made); else { audio.pause(); notice('이 문장의 음성을 찾지 못했습니다.', true); }
+  }
+  // Moves to a sentence: inside the program that is playing when it is there, otherwise a new program from it.
+  function goTo(item) {
+    const found = onProgram() ? program.segs.filter(seg => seg.item === item).sort((x, y) => Math.abs(x.start - audio.currentTime) - Math.abs(y.start - audio.currentTime))[0] : null;
+    if (!found) { startAt(item); return; }
+    nowSeg = found; seekGoal = { t: found.start, item, at: Date.now() };
+    try { audio.currentTime = found.start; } catch (error) {}
+    if (audio.paused) audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
+    announce(item);
+  }
+  // Settings changed while playing: finish this sentence, then continue with a program made for the new settings.
+  function retune() {
+    if (!clips || !program) return;
+    program.cut = true; program.queue = state.queue; program.index = Math.max(0, state.index + 1); prepareNext();
+  }
+  function onProgramTime() {
+    const t = audio.currentTime;
+    if (seekGoal) {
+      if (Math.abs(t - seekGoal.t) < 1.5) seekGoal = null;
+      else if (Date.now() - seekGoal.at > 1200) { const item = seekGoal.item; seekGoal = null; startAt(item); }   // the seek did not take
+      return;
+    }
+    const seg = program.segs.find(one => t >= one.start && t < one.end);
+    if (!seg || seg === nowSeg) return;
+    if (program.cut && upcoming && upcoming.ready) { begin(upcoming.ready); return; }
+    if (!wanted(seg.item)) {   // marked 외움 after the program was made
+      const later = program.segs.find(one => one.start > seg.start && wanted(one.item));
+      if (later) { nowSeg = later; seekGoal = { t: later.start, item: later.item, at: Date.now() }; audio.currentTime = later.start; announce(later.item); return; }
+      if (upcoming && upcoming.ready) { begin(upcoming.ready); return; }
+      if (upcoming && upcoming.done) { finished(); return; }
+    }
+    nowSeg = seg; announce(seg.item);
+  }
+  function onProgramEnd() {
+    const mine = upcoming;
+    if (mine && mine.ready) { begin(mine.ready); return; }
+    if (mine) mine.promise.then(made => { if (upcoming !== mine) return; if (made) begin(made); else finished(); });
+  }
+  // A stalled player is nudged, then reloaded at the same place, instead of staying silent while it says "playing".
+  let movedAt = Date.now(), movedTime = -1, strikes = 0;
+  setInterval(() => {
+    if (audio.paused || !onProgram() || audio.currentTime !== movedTime) { movedAt = Date.now(); movedTime = audio.currentTime; strikes = 0; return; }
+    if (Date.now() - movedAt < 4000) return;
+    movedAt = Date.now();
+    if (!strikes++) audio.play().catch(() => {});
+    else { const t = audio.currentTime; audio.src = program.url; audio.currentTime = t; audio.play().catch(() => {}); strikes = 0; }
+  }, 2000);
 
   // The app always opens on the 300 sentences; the other tab is one tap away.
   let deckId = new URLSearchParams(location.search).get('deck') || 's300';
@@ -201,24 +314,28 @@
     return own === weeks[0] || ($('review').checked && own < weeks[0] && item.state !== '외움');
   }
   const wanted = item => inRange(item) && ($('filter').value === 'all' || item.state !== '외움');
-  function buildQueue() {
+  function freshQueue() {
     const queue = state.items.filter(wanted);
     if ($('order').value === 'shuffle') for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
-    state.queue = queue;
+    return queue;
   }
+  function buildQueue() { state.queue = freshQueue(); }
   function buildQueueKeeping() {
     const base = $('order').value === 'shuffle' ? state.queue : state.items;
     state.queue = base.filter(item => item === state.current || wanted(item)); state.index = state.queue.indexOf(state.current);
   }
   function play(item) {
     state.current = item; state.index = state.queue.indexOf(item);
-    if (clips) playClip(item, segment(item)[0] === item.enStart ? 'b' : 'a');
-    else {
-      const [start] = segment(item);
-      audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1;
-      if (Math.abs(audio.currentTime - start) > 0.3) seekTo(start);
-      audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
-    }
+    if (clips) { showNow(); goTo(item); return; }
+    const [start] = segment(item);
+    audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1;
+    if (Math.abs(audio.currentTime - start) > 0.3) seekTo(start);
+    audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
+    announce(item);
+  }
+  // A sentence starts sounding: count it, show it, and name it on the lock screen.
+  function announce(item) {
+    state.current = item; state.index = state.queue.indexOf(item);
     state.plays[item.no] = (state.plays[item.no] || 0) + 1;
     showNow(); savePrefs();
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: item.no + '. ' + item[deck().main], artist: $('hide').checked ? deck().title : item[deck().sub], album: deck().title });
@@ -252,7 +369,8 @@
   }
   ['loadedmetadata', 'canplay', 'playing', 'seeked'].forEach(type => audio.addEventListener(type, applyPendingSeek));
   audio.addEventListener('timeupdate', () => {
-    if (clips || !state.current || audio.seeking) return;
+    if (clips) { if (onProgram()) onProgramTime(); return; }
+    if (!state.current || audio.seeking) return;
     if (pendingSeek !== null) { applyPendingSeek(); if (pendingSeek !== null) return; }
     const [start, end] = [state.current.start, segment(state.current)[1]], t = audio.currentTime;
     if (t < start - 0.5 || t > end + 1) {
@@ -272,14 +390,14 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncToAudio(); scrollToCurrent(true); } });
   audio.addEventListener('ended', () => {
-    // Clip mode: after the Korean prompt comes the English part, unless the mode plays only the first part.
-    if (clips && state.current && clipPart === 'a' && segment(state.current)[1] === state.current.end) { playClip(state.current, 'b'); return; }
+    if (clips) { if (onProgram()) onProgramEnd(); return; }
     buildQueueKeeping(); next(1);
   });
+  audio.addEventListener('playing', () => { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
   audio.addEventListener('play', () => { $('play').textContent = '⏸ 멈춤'; if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
   audio.addEventListener('pause', () => { $('play').textContent = '▶ 재생'; if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.setActionHandler('play', () => audio.play());
+    navigator.mediaSession.setActionHandler('play', () => { if (clips && !onProgram() && state.current) play(state.current); else audio.play(); });
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
     navigator.mediaSession.setActionHandler('nexttrack', () => next(1));
     navigator.mediaSession.setActionHandler('previoustrack', () => next(-1));
@@ -340,7 +458,7 @@
   setInterval(flushPlays, 60000);
   window.addEventListener('pagehide', () => { savePrefs(); flushPlays(); });
 
-  $('play').addEventListener('click', () => { if (!audio.paused) { audio.pause(); return; } if (state.current && (!clips || audio.getAttribute('src'))) audio.play(); else if (state.current) play(state.current); else next(1); });
+  $('play').addEventListener('click', () => { if (!audio.paused) { audio.pause(); return; } if (state.current && (!clips || onProgram())) audio.play(); else if (state.current) play(state.current); else next(1); });
   $('next').addEventListener('click', () => next(1));
   $('prev').addEventListener('click', () => next(-1));
   $('markNow').addEventListener('click', () => state.current && toggle(state.current));
@@ -351,10 +469,10 @@
     const button = event.target.closest('button[data-week]'); if (!button) return;
     const week = Number(button.dataset.week); picked.has(week) ? picked.delete(week) : picked.add(week);
     button.setAttribute('aria-pressed', String(picked.has(week)));
-    buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs();
+    buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); retune();
   });
-  ['filter', 'order', 'from', 'to', 'group', 'week', 'startDate', 'review'].forEach(id => $(id).addEventListener('change', () => { weekControls(); buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); }));
-  $('mode').addEventListener('change', savePrefs);
+  ['filter', 'order', 'from', 'to', 'group', 'week', 'startDate', 'review'].forEach(id => $(id).addEventListener('change', () => { weekControls(); buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); retune(); }));
+  $('mode').addEventListener('change', () => { savePrefs(); retune(); });
   $('rate').addEventListener('change', () => { audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; savePrefs(); });
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
@@ -385,28 +503,45 @@
     $('startDate').value = prefs.startDate || todayKey(); $('review').checked = prefs.review !== false;
     $('list').replaceChildren(); $('summary').textContent = '불러오는 중'; notice(''); $('player').hidden = true;
     if (!apiUrl() || !store('studyApiKey')) { setup(); return; }
+    // The list saved from the last visit is shown at once; the sheet is then read in the background.
+    const cacheKey = 'sentenceDeckData:' + deckId; let cached = null;
+    try { cached = JSON.parse(store(cacheKey) || 'null'); } catch (error) {}
+    const failed = error => { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else if (!cached) notice(error.message, true); };
+    const fresh = api('sentenceDeckLoad', [deckId]).then(data => { store(cacheKey, JSON.stringify(data)); return data; });
     try {
-      const data = await api('sentenceDeckLoad', [deckId]);
-      if (token !== loadToken) return;
-      state.items = data.items.sort((a, b) => a.no - b.no);
-      const groups = [...new Set(state.items.map(item => item.group).filter(Boolean))];
-      $('groupLabel').hidden = !groups.length;
-      $('group').replaceChildren(...(deck().perGroup ? [] : [new Option('전체', '')]), ...groups.map(g => new Option(g + (deck().perGroup && !(data.audio.groups || {})[g] ? ' (준비 중)' : ''), g)));
-      $('group').value = groups.includes(prefs.group) ? prefs.group : deck().perGroup ? (groups[0] || '') : '';
-      groupAudio = data.audio.groups || null;
-      $('week').replaceChildren($('week').options[0], $('week').options[1], new Option('여러 주차 골라서 듣기', 'pick'), ...Array.from({ length: weekCount() }, (_, i) => { const [a, b] = weekRange(i + 1); return new Option((i + 1) + '주차 (' + a + '–' + b + ')', String(i + 1)); }));
-      $('week').value = [...$('week').options].some(o => o.value === prefs.week) ? prefs.week : 'auto';
-      picked.clear(); (prefs.weeks || []).forEach(w => { if (w >= 1 && w <= weekCount()) picked.add(Number(w)); });
-      weekPicker(); weekControls();
-      if (deck().perGroup) { $('from').value = ''; $('to').value = ''; }
-      else { if (!$('from').value) $('from').value = 1; if (!$('to').value && state.items.length) $('to').value = state.items[state.items.length - 1].no; }
-      render(); buildQueue();
-      await loadAudio(token, deck().perGroup ? (groupAudio || {})[$('group').value] : data.audio);
-    } catch (error) { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else notice(error.message, true); }
+      if (!cached) { await applyDeck(await fresh, token); return; }
+      fresh.then(data => {
+        if (token !== loadToken) return;
+        const same = JSON.stringify(data.audio) === JSON.stringify(cached.audio) && data.items.length === cached.items.length;
+        if (!same && audio.paused) { applyDeck(data, token).catch(failed); return; }
+        const byNo = new Map(data.items.map(item => [item.no, item]));
+        state.items.forEach(item => { const now = byNo.get(item.no); if (now) Object.assign(item, { ko: now.ko, en: now.en, state: now.state, memorized: now.memorized, example: now.example, exampleKo: now.exampleKo }); });
+        buildQueueKeeping(); render(); showNow();
+      }).catch(failed);
+      await applyDeck(cached, token);
+    } catch (error) { failed(error); }
+  }
+  async function applyDeck(data, token) {
+    if (token !== loadToken) return;
+    state.items = data.items.slice().sort((a, b) => a.no - b.no);
+    const groups = [...new Set(state.items.map(item => item.group).filter(Boolean))];
+    $('groupLabel').hidden = !groups.length;
+    $('group').replaceChildren(...(deck().perGroup ? [] : [new Option('전체', '')]), ...groups.map(g => new Option(g + (deck().perGroup && !(data.audio.groups || {})[g] ? ' (준비 중)' : ''), g)));
+    $('group').value = groups.includes(prefs.group) ? prefs.group : deck().perGroup ? (groups[0] || '') : '';
+    groupAudio = data.audio.groups || null;
+    $('week').replaceChildren($('week').options[0], $('week').options[1], new Option('여러 주차 골라서 듣기', 'pick'), ...Array.from({ length: weekCount() }, (_, i) => { const [a, b] = weekRange(i + 1); return new Option((i + 1) + '주차 (' + a + '–' + b + ')', String(i + 1)); }));
+    $('week').value = [...$('week').options].some(o => o.value === prefs.week) ? prefs.week : 'auto';
+    picked.clear(); (prefs.weeks || []).forEach(w => { if (w >= 1 && w <= weekCount()) picked.add(Number(w)); });
+    weekPicker(); weekControls();
+    if (deck().perGroup) { $('from').value = ''; $('to').value = ''; }
+    else { if (!$('from').value) $('from').value = 1; if (!$('to').value && state.items.length) $('to').value = state.items[state.items.length - 1].no; }
+    render(); buildQueue();
+    await loadAudio(token, deck().perGroup ? (groupAudio || {})[$('group').value] : data.audio);
   }
   let groupAudio = null;
   async function loadAudio(token, info) {
-    audio.pause(); audio.removeAttribute('src'); clips = null;
+    audio.pause(); audio.loop = false; audio.removeAttribute('src'); clips = null; pcm.clear(); upcoming = null; nowSeg = seekGoal = null;
+    if (program) { URL.revokeObjectURL(program.url); program = null; }
     try {
       if (!info || (!info.url && !(info.parts || []).length)) { notice(deck().perGroup ? '이 Day의 음성은 아직 준비 중입니다.' : '음성 파일이 아직 연결되지 않았습니다.', true); return; }
       const src = await audioSource(info);

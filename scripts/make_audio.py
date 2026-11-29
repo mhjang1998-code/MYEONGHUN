@@ -2,7 +2,7 @@
 
 Voices come from Kokoro (open-source, runs offline on the GitHub runner), so no outside voice
 service can block it. Files are named by a hash of voice + text, so the repository never stores
-the word list; the study app (docs/index.html) computes the same hash to find a file.
+the word list; the study app (docs/words.html) computes the same hash to find a file.
 
   python scripts/make_audio.py --check   # only count missing files (no model needed)
   python scripts/make_audio.py           # generate missing files
@@ -14,7 +14,7 @@ import re
 import sys
 import urllib.request
 
-# Must match FILE_VOICES in docs/index.html. Files are made in this order, so the first voice is ready first.
+# Must match FILE_VOICES in docs/words.html. Files are made in this order, so the first voice is ready first.
 VOICES = [('am_adam', 'en-us'), ('am_fenrir', 'en-us'), ('am_puck', 'en-us'), ('am_liam', 'en-us'), ('bm_daniel', 'en-gb')]
 OUT = os.path.join('docs', 'audio')
 MANIFEST = os.path.join(OUT, 'manifest.json')

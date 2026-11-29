@@ -1,4 +1,4 @@
-// Browser tests for the GitHub Pages study app (docs/index.html). Run: npm test
+// Browser tests for the GitHub Pages study app (docs/words.html). Run: npm test
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
@@ -21,7 +21,7 @@ before(async () => {
   server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/audio/manifest.json') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ files: { 'kokoro-am_adam': [fileId('compost')], 'kokoro-am_puck': [fileId('compost', 'am_puck')], 'kokoro-am_liam': [], 'kokoro-am_fenrir': [], 'kokoro-bm_daniel': [] } })); }
-    const file = path.join(ROOT, url.pathname === '/' ? 'index.html' : url.pathname);
+    const file = path.join(ROOT, url.pathname === '/' ? 'words.html' : url.pathname);
     if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
     res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8');
     res.end(fs.readFileSync(file));

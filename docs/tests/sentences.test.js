@@ -11,11 +11,18 @@ const API = 'https://api.test/exec';
 // Each sentence: Korean 0-1s, English 1-3s of its own 3-second block.
 const ITEMS = [1, 2, 3, 4].map(no => ({ no, ko: '한국어 ' + no, en: 'English ' + no, start: (no - 1) * 3, enStart: (no - 1) * 3 + 1, end: no * 3, state: no === 1 ? '외움' : '못외움', memorized: '', plays: 0, example: '', exampleKo: '', group: '' }));
 
-// Clip bundle like scripts/sentences/bundle.py makes: every part is 4 dummy bytes.
+// Clip bundle like scripts/sentences/bundle.py makes; every part is a real half-second sound file, so with the
+// quarter-second gap after each part a sentence lasts 1.5s (Korean + English) or 0.75s (English only).
+const CLIP = (() => {
+  const head = Buffer.alloc(44), data = Buffer.alloc(8000);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24); head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+})();
 function bundleBytes(items) {
-  const index = {}; items.forEach((item, i) => { index[item.no] = [i * 8, 4, i * 8 + 4, 4]; });
+  const index = {}, n = CLIP.length; items.forEach((item, i) => { index[item.no] = [i * 2 * n, n, (i * 2 + 1) * n, n]; });
   const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
-  return Buffer.concat([Buffer.from('SCB1'), size, head, Buffer.alloc(items.length * 8)]);
+  return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [CLIP, CLIP])]);
 }
 const TOEIC = [1001, 1002, 2001].map(no => ({ no, ko: '해석 ' + no, en: 'Sentence ' + no, start: 0, enStart: 1, end: 3, state: '못외움', memorized: '', plays: 0, example: 'word' + no, exampleKo: '뜻', group: no < 2000 ? 'Day 01' : 'Day 02' }));
 let browser, server, base;
@@ -32,12 +39,13 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
     const body = JSON.parse(route.request().postData());
     calls.push(body);
+    if (offline) return route.abort();
     const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: { 'Day 01': { version: 'a', parts: [{ name: 'toeic-01-part-00' }] } } } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
       : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day 01')).toString('base64')
@@ -54,13 +62,17 @@ async function open(context, { prefs, query = '', items = ITEMS, bundle = false 
     Object.defineProperty(proto, 'currentTime', { get() { return this._t || 0; }, set(v) { this._t = v; log.seeks.push(v); } });
     Object.defineProperty(proto, 'readyState', { get() { return 4; } });
     Object.defineProperty(proto, 'paused', { get() { return !this._timer; } });
+    // A joined program (a WAV made in the page) lasts as long as its bytes say; other sources end at mediaEnd.
+    Object.defineProperty(proto, 'src', { get() { return this.getAttribute('src') || ''; }, set(v) {
+      this.setAttribute('src', v); this._t = 0; this._end = 0; (log.srcs = log.srcs || []).push(v);
+      if (/^blob:/.test(v)) fetch(v).then(r => r.blob()).then(b => { if (b.type === 'audio/wav' && this.getAttribute('src') === v) this._end = (b.size - 44) / 44100; }).catch(() => {});
+    } });
     proto.play = function () {
-      if (this.dataset.clip) { // clip mode: one short file per sentence part
-        (log.clips = log.clips || []).push(this.dataset.clip); clearTimeout(this._clipTimer); this._timer = -1;
-        this._clipTimer = setTimeout(() => { this._timer = null; this.dispatchEvent(new Event('ended')); }, window.clipMs || 60);
-        this.dispatchEvent(new Event('play')); return Promise.resolve();
-      } if (!this._timer) { this._timer = setInterval(() => { this._t = (this._t || 0) + 0.25; this.dispatchEvent(new Event('timeupdate')); if (this._t >= (window.mediaEnd || 12)) { this.pause(); this.dispatchEvent(new Event('ended')); } }, 20); this.dispatchEvent(new Event('play')); } return Promise.resolve(); };
-    proto.pause = function () { clearTimeout(this._clipTimer); if (this._timer) { clearInterval(this._timer); this._timer = null; this.dispatchEvent(new Event('pause')); } };
+      if (!this._timer) { this._timer = setInterval(() => {
+        this._t = (this._t || 0) + 0.25; this.dispatchEvent(new Event('timeupdate'));
+        if (this._t >= (this._end || window.mediaEnd || 12)) { if (this.loop) { this._t = 0; return; } this.pause(); this.dispatchEvent(new Event('ended')); }
+      }, 20); this.dispatchEvent(new Event('play')); } return Promise.resolve(); };
+    proto.pause = function () { if (this._timer) { clearInterval(this._timer); this._timer = null; this.dispatchEvent(new Event('pause')); } };
   }, [API, prefs || null]);
   await page.goto(base + 'sentences.html' + query);
   await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
@@ -236,36 +248,79 @@ test('never plays the opening talk: a dropped seek is re-applied and gaps jump b
   await context.close();
 });
 
-const clipLog = page => page.evaluate(() => window.mediaLog.clips || []);
+// Sources given to the player, not counting the silent starter.
+const programs = page => page.evaluate(() => (window.mediaLog.srcs || []).filter((v, i, all) => all.indexOf(v) === i).length - 1);
+const waitNow = (page, no) => page.waitForFunction(n => parseInt(document.getElementById('nowNo').textContent, 10) === n, no);
 
-test('clip bundle: plays Korean then English of each unmemorized sentence without seeking, and loops', async () => {
+test('clip bundle: sentences are joined into one long program, Korean then English, looping without seeking', async () => {
   const { page, context } = await open(null, { bundle: true });
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 6; });   // four sentences a program
   await page.click('#play');
-  await page.waitForTimeout(500);
-  const clips = await clipLog(page);
-  assert.deepStrictEqual(clips.slice(0, 7), ['2a', '2b', '3a', '3b', '4a', '4b', '2a'], clips.join(','));
-  assert.deepStrictEqual(await page.evaluate(() => window.mediaLog.seeks), [], 'no seeking in clip mode');
+  const order = await playedOrder(page, 1300);
+  assert.deepStrictEqual(order.slice(0, 9), [2, 3, 4, 2, 3, 4, 2, 3, 4], order.join(','));
+  assert.deepStrictEqual(await page.evaluate(() => window.mediaLog.seeks), [], 'plays straight through');
+  const made = await programs(page);
+  assert.ok(made >= 2 && made <= 4, 'one source per program, not per sentence: ' + made);
   await context.close();
 });
 
-test('clip bundle: next button and tapping a row switch the audio right away; "영어만" plays only English', async () => {
+test('clip bundle: next and tapping a row move inside the program; a far sentence starts a new one; "영어만" plays only English', async () => {
   const { page, context } = await open(null, { bundle: true, items: MANY, prefs: { filter: 'all', mode: 'en', week: 'all' } });
-  await page.evaluate(() => { window.clipMs = 400; });
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 20; });   // 0.75s a sentence: 1-27 are in the first program
   await page.click('#play');
-  await page.waitForTimeout(30);
-  await page.click('#next');
-  await page.waitForTimeout(20);
-  let clips = await clipLog(page);
-  assert.deepStrictEqual(clips.slice(0, 2), ['1b', '2b'], clips.join(','));
-  await page.click('[data-no="20"] .text');
-  await page.waitForTimeout(20);
-  clips = await clipLog(page);
-  assert.strictEqual(clips.at(-1), '20b');
-  assert.strictEqual(await page.$eval('#nowNo', n => parseInt(n.textContent, 10)), 20);
-  await page.waitForTimeout(600);
-  assert.ok((await clipLog(page)).includes('21b'), 'continues with the next sentence');
+  await page.waitForFunction(() => (window.mediaLog.srcs || []).length >= 2);   // the first program has started
+  await page.$eval('#next', n => n.click());
+  assert.strictEqual(await now(page), 2);
+  await page.$eval('[data-no="20"] .text', n => n.click());
+  assert.strictEqual(await now(page), 20);
+  assert.deepStrictEqual(await page.evaluate(() => window.mediaLog.seeks), [0.75, 14.25]);
+  assert.strictEqual(await programs(page), 1);
+  await waitNow(page, 21);
+  await page.$eval('[data-no="35"] .text', n => n.click());
+  await waitNow(page, 36);
+  assert.ok(await programs(page) >= 2);
   await page.click('#prev');
+  assert.strictEqual(await now(page), 35);
   await context.close();
+});
+
+test('clip bundle: a sentence marked 외움 is skipped by the program that was already made', async () => {
+  const { page, context } = await open(null, { bundle: true });
+  await page.click('#play');
+  await waitNow(page, 3);
+  await page.click('#markNow');
+  await waitNow(page, 4);
+  const order = await playedOrder(page, 700);
+  assert.ok(order.length >= 3 && !order.includes(3), order.join(','));
+  await context.close();
+});
+
+test('clip bundle: changing the mode while playing continues with the next sentence in the new mode', async () => {
+  const { page, context } = await open(null, { bundle: true, items: MANY, prefs: { filter: 'all', week: 'all' } });
+  await page.click('#play');
+  await waitNow(page, 2);
+  await page.selectOption('#mode', 'en');
+  const order = await playedOrder(page, 600);
+  assert.deepStrictEqual(order.slice(0, 4), [2, 3, 4, 5], order.join(','));
+  assert.ok(order.length >= 6, 'English only is twice as fast: ' + order.join(','));
+  await context.close();
+});
+
+test('opens at once from the list saved last time, even without a connection', async () => {
+  const first = await open(null, { bundle: true });
+  await first.page.close();
+  const { page, context } = await open(first.context, { bundle: true, offline: true });
+  assert.strictEqual((await page.$$('#list [data-no]')).length, 4);
+  await page.click('#play');
+  await waitNow(page, 3);
+  await context.close();
+});
+
+test('the site root opens the 300 sentences', async () => {
+  const page = await browser.newPage();
+  await page.goto(base + 'index.html');
+  await page.waitForURL(/sentences\.html$/);
+  await page.close();
 });
 
 test('TOEIC tab: plays the chosen Day from its own clip bundle, word then sentence; other Days wait for audio', async () => {
@@ -275,9 +330,10 @@ test('TOEIC tab: plays the chosen Day from its own clip bundle, word then senten
   assert.deepStrictEqual(await page.$$eval('#group option', o => o.map(x => x.textContent)), ['Day 01', 'Day 02 (준비 중)']);
   assert.ok(await page.$eval('#weekLabel', n => n.hidden));
   assert.deepStrictEqual(await page.$$eval('#list [data-no]', r => r.map(x => Number(x.dataset.no))), [1001, 1002]);
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 3; });
   await page.click('#play');
-  await page.waitForTimeout(330);
-  assert.deepStrictEqual((await clipLog(page)).slice(0, 5), ['1001a', '1001b', '1002a', '1002b', '1001a']);
+  const order = await playedOrder(page, 450);
+  assert.deepStrictEqual(order.slice(0, 3), [1001, 1002, 1001], order.join(','));
   await page.click('#markNow');
   await page.waitForTimeout(100);
   assert.strictEqual(calls.find(c => c.fn === 'sentenceDeckMark').args[2], 'toeic');
