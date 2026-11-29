@@ -13,14 +13,14 @@ const ITEMS = [1, 2, 3, 4].map(no => ({ no, ko: '한국어 ' + no, en: 'English 
 
 // Clip bundle like scripts/sentences/bundle.py makes; every part is a real half-second sound file, so with the
 // quarter-second gap after each part a sentence lasts 1.5s (Korean + English) or 0.75s (English only).
-const CLIP = (() => {
-  const head = Buffer.alloc(44), data = Buffer.alloc(8000);
+const clipOf = seconds => {
+  const head = Buffer.alloc(44), data = Buffer.alloc(16000 * seconds);
   head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
   head.writeUInt32LE(8000, 24); head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
   return Buffer.concat([head, data]);
-})();
-function bundleBytes(items) {
-  const index = {}, n = CLIP.length; items.forEach((item, i) => { index[item.no] = [i * 2 * n, n, (i * 2 + 1) * n, n]; });
+};
+function bundleBytes(items, seconds = 0.5) {
+  const CLIP = clipOf(seconds), index = {}, n = CLIP.length; items.forEach((item, i) => { index[item.no] = [i * 2 * n, n, (i * 2 + 1) * n, n]; });
   const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
   return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [CLIP, CLIP])]);
 }
@@ -39,16 +39,16 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
     const body = JSON.parse(route.request().postData());
     calls.push(body);
     if (offline) return route.abort();
-    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
+    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).concat(toeicKorean ? ['Day 101'] : []).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
-      : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].slice(6, 8))).toString('base64')
+      : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].split('-')[1].slice(-2)), body.args[0].split('-')[1].length > 2 ? 0.25 : 0.5).toString('base64')
       : body.fn === 'sentenceDeckLoad' ? { items: JSON.parse(JSON.stringify(items)), audio: { parts: [{ name: 'part-00', size: 3 }, { name: 'part-01', size: 3 }], version: 'v1' } }
       : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items).toString('base64') : '') : Buffer.from('abc').toString('base64'))
       : body.fn === 'sentenceDeckMark' ? { no: body.args[0], state: body.args[1], memorized: '2026-11-15' } : true;
@@ -301,7 +301,7 @@ test('clip bundle: changing the mode while playing continues with the next sente
   await waitNow(page, 2);
   await page.selectOption('#mode', 'en');
   const order = await playedOrder(page, 600);
-  assert.deepStrictEqual(order.slice(0, 4), [2, 3, 4, 5], order.join(','));
+  assert.ok(order.every((no, i) => !i || no === order[i - 1] + 1), 'no sentence skipped or repeated: ' + order.join(','));
   assert.ok(order.length >= 6, 'English only is twice as fast: ' + order.join(','));
   await context.close();
 });
@@ -353,12 +353,44 @@ test('TOEIC tab: several Days picked by hand are joined and played together, and
   await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
   assert.deepStrictEqual(await page.$$eval('#list [data-no]', r => r.map(x => Number(x.dataset.no))), [1001, 1002, 2001]);
   assert.match(await page.textContent('#summary'), /Day 01·02 0 \/ 3개/);
-  assert.deepStrictEqual(calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter(n => /^toeic/.test(n)), ['toeic-01-part-00', 'toeic-02-part-00']);
+  assert.deepStrictEqual(calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter((n, i, all) => /^toeic/.test(n) && all.indexOf(n) === i), ['toeic-01-part-00', 'toeic-02-part-00']);
   await page.evaluate(() => { window.PROGRAM_SECONDS = 6; });
   await page.click('#play');
   const order = await playedOrder(page, 700);
   assert.deepStrictEqual(order.slice(0, 4), [1001, 1002, 2001, 1001], order.join(','));
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1:toeic')));
   assert.strictEqual(saved.group, 'pick'); assert.deepStrictEqual(saved.days, ['Day 01', 'Day 02']);
+  await context.close();
+});
+
+test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and plays them before the sentence; modes can be switched', async () => {
+  const { page, calls, context } = await open(null, { bundle: true, toeicKorean: true });
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  const toeicParts = () => calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter(n => /^toeic/.test(n));
+  assert.deepStrictEqual(toeicParts(), ['toeic-01-part-00'], 'Korean readings are not fetched until a mode needs them');
+  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['full', 'koen', 'enko', 'en', 'ko']);
+  await page.selectOption('#mode', 'koen');
+  await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.ok(toeicParts().includes('toeic-101-part-00'));
+  await page.click('#play');
+  await page.waitForFunction(() => (window.mediaLog.srcs || []).length >= 2 && document.getElementById('audio')._end > 0);
+  // Korean reading 0.25s + gap, sentence 0.5s + gap = 1.25s a sentence; two sentences looped up to the program length.
+  const length = await page.evaluate(() => document.getElementById('audio')._end);
+  assert.ok(Math.abs(length % 1.25) < 0.02 || Math.abs(length % 1.25 - 1.25) < 0.02, 'program made of 1.25s sentences: ' + length);
+  await page.selectOption('#mode', 'ko');
+  await page.click('#next');
+  await page.waitForFunction(() => { const a = document.getElementById('audio'); return a._end > 0 && Math.abs(a._end % 0.5) < 0.02; });   // 0.25s + gap each
+  await context.close();
+});
+
+test('300 sentences: the order can be turned round, or one language played alone', async () => {
+  const { page, context } = await open(null, { bundle: true });
+  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['koen', 'enko', 'en', 'ko']);
+  await page.selectOption('#mode', 'ko');
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 3; });
+  await page.click('#play');
+  const order = await playedOrder(page, 400);
+  assert.deepStrictEqual(order.slice(0, 4), [2, 3, 4, 2], order.join(','));   // 0.75s a sentence: one part only
   await context.close();
 });

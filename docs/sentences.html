@@ -86,11 +86,12 @@
 <audio id="audio" preload="auto" playsinline></audio>
 <script src="config.js"></script>
 <script>
-  // main = line shown big, sub = the line hidden in practice mode; modes: [value, label, part of each item to play].
+  // main = line shown big, sub = the line hidden in practice mode; modes: [value, label, stretch of a long track, clips in order].
+  // Clips: a = first part of the recording, b = the English reading, k = the Korean translation read by a voice model.
   const DECKS = {
-    s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full'], ['en', '영어만', 'tail']] },
+    s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full', ['a', 'b']], ['enko', '영어 2번 → 한국어', 'full', ['b', 'a']], ['en', '영어만', 'tail', ['b']], ['ko', '한국어만', 'head', ['a']]] },
     // perGroup: one clip bundle per Day, downloaded when that Day is chosen; several Days can be studied together.
-    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, modes: [['full', '단어·뜻 → 예문 2번', 'full'], ['en', '예문만', 'tail']] }
+    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']]] }
   };
   const $ = id => document.getElementById(id);
   const store = (name, value) => { try { if (value === undefined) return localStorage.getItem(name) || ''; localStorage.setItem(name, value); } catch (error) {} return ''; };
@@ -153,15 +154,15 @@
   async function clipPcm(no, part) {
     const key = no + part; if (pcm.has(key)) return pcm.get(key);
     const clip = clips[no]; if (!clip) return null;
-    const entry = clip.entry;
-    const [offset, length] = part === 'a' ? entry.slice(0, 2) : entry.slice(2, 4);
+    const from = part === 'k' ? clip.k : clip; if (!from) return null;
+    const [offset, length] = part === 'b' ? from.entry.slice(2, 4) : from.entry.slice(0, 2);
     let samples = null;
     try {
       if (!decoder) {   // older Safari only makes decoders at 44.1 kHz and up; the samples are thinned to RATE below
         const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
         try { decoder = new Decoder(1, 1, RATE); } catch (error) { decoder = new Decoder(1, 1, 44100); }
       }
-      const bytes = await clip.blob.slice(offset, offset + length).arrayBuffer();
+      const bytes = await from.blob.slice(offset, offset + length).arrayBuffer();
       const buffer = await new Promise((resolve, reject) => { const made = decoder.decodeAudioData(bytes, resolve, reject); if (made && made.catch) made.catch(reject); });
       const step = buffer.sampleRate / RATE, data = buffer.getChannelData(0);
       samples = new Int16Array(Math.floor(data.length / step));
@@ -170,7 +171,9 @@
     if (pcm.size > 500) pcm.clear();
     pcm.set(key, samples); return samples;
   }
-  const partsOf = item => { const [from, to] = segment(item); return from === item.enStart ? ['b'] : to === item.end ? ['a', 'b'] : ['a']; };
+  const modeNow = () => deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
+  const partsOf = () => modeNow()[3];
+  const needsKorean = () => !!deck().perGroup && partsOf().includes('k');
   // Joins the sentences from queue[index] on, pass after pass, until the program is long enough.
   async function buildProgram(queue, index, current) {
     const segs = [], chunks = []; let t = 0, added = 0;
@@ -224,7 +227,7 @@
   // Settings changed while playing: finish this sentence, then continue with a program made for the new settings.
   function retune() {
     if (!clips || !program) return;
-    program.cut = true; program.queue = state.queue; program.index = Math.max(0, state.index + 1); prepareNext();
+    program.cut = true; program.queue = state.queue; program.index = Math.max(0, state.index + 1); prepareNext(); upcoming.after = state.current;
   }
   function onProgramTime() {
     const t = audio.currentTime;
@@ -235,7 +238,12 @@
     }
     const seg = program.segs.find(one => t >= one.start && t < one.end);
     if (!seg || seg === nowSeg) return;
-    if (program.cut && upcoming && upcoming.ready) { begin(upcoming.ready); return; }
+    if (program.cut) {
+      // The new program continues after the sentence that was playing when it was asked for; if that one is over
+      // before the program is ready, it is made again from the sentence starting now.
+      if (upcoming && upcoming.ready && upcoming.after === nowSeg.item) { begin(upcoming.ready); return; }
+      if (!upcoming || upcoming.after !== seg.item) { program.index = Math.max(0, program.queue.indexOf(seg.item) + 1); prepareNext(); upcoming.after = seg.item; }
+    }
     if (!wanted(seg.item)) {   // marked 외움 after the program was made
       const later = program.segs.find(one => one.start > seg.start && wanted(one.item));
       if (later) { nowSeg = later; seekGoal = { t: later.start, item: later.item, at: Date.now() }; audio.currentTime = later.start; announce(later.item); return; }
@@ -303,7 +311,10 @@
   const activeDays = () => $('group').value === 'pick' ? [...pickedDays].sort() : [$('group').value];
   function audioSources() {
     if (!deck().perGroup) return [{ key: deckId === 's300' ? 'sentences300' : 'deck:' + deckId, info: deckAudio }];
-    return activeDays().map(day => ({ key: 'deck:' + deckId + ':' + day, info: (groupAudio || {})[day], label: day + ' ' }));
+    // The Korean readings of Day N are stored as their own bundle under "Day 1NN" and fetched only when a mode uses them.
+    const days = activeDays(), main = days.map(day => ({ key: 'deck:' + deckId + ':' + day, info: (groupAudio || {})[day], label: day + ' ' }));
+    const korean = needsKorean() ? days.map(day => ({ key: 'deck:' + deckId + ':ko:' + day, info: (groupAudio || {})['Day ' + (100 + parseInt(day.replace(/\D+/g, ''), 10))], label: day + ' 한국어 ', korean: day })) : [];
+    return [...main, ...korean];
   }
   function weekControls() {
     const value = $('week').value, auto = value === 'auto' ? autoWeek() : 0;
@@ -488,7 +499,11 @@
     buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); retune();
   });
   ['filter', 'order', 'from', 'to', 'group', 'week', 'startDate', 'review'].forEach(id => $(id).addEventListener('change', () => { weekControls(); buildQueue(); state.index = state.queue.indexOf(state.current); render(); savePrefs(); retune(); }));
-  $('mode').addEventListener('change', () => { savePrefs(); retune(); });
+  let koreanLoaded = false;
+  $('mode').addEventListener('change', () => {
+    savePrefs();
+    if (deck().perGroup && needsKorean() !== koreanLoaded) { state.current = null; loadAudio(++loadToken); } else retune();
+  });
   $('rate').addEventListener('change', () => { audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; savePrefs(); });
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
@@ -565,8 +580,11 @@
   async function loadAudio(token) {
     audio.pause(); audio.loop = false; audio.removeAttribute('src'); clips = null; pcm.clear(); upcoming = null; nowSeg = seekGoal = null;
     if (program) { URL.revokeObjectURL(program.url); program = null; }
+    notice('음성 준비 중…');
     try {
-      const sources = audioSources().filter(one => one.info && (one.info.url || (one.info.parts || []).length));
+      const every = audioSources(), sources = every.filter(one => one.info && (one.info.url || (one.info.parts || []).length));
+      const noKorean = every.filter(one => one.korean && !sources.includes(one)).map(one => one.korean);
+      koreanLoaded = needsKorean();
       if (!sources.length) { notice(!deck().perGroup ? '음성 파일이 아직 연결되지 않았습니다.' : activeDays().length ? '이 Day의 음성은 아직 준비 중입니다.' : '들을 Day를 골라 주세요.', !deck().perGroup || activeDays().length > 0); return; }
       let merged = null;
       for (const one of sources) {
@@ -576,11 +594,14 @@
         const bundle = await readBundle(src);
         if (!bundle) { audio.src = URL.createObjectURL(src); break; }
         merged = merged || {};
-        Object.keys(bundle.index).forEach(no => { merged[no] = { blob: bundle.data, entry: bundle.index[no] }; });
+        Object.keys(bundle.index).forEach(no => {
+          if (!one.korean) merged[no] = { blob: bundle.data, entry: bundle.index[no] };
+          else if (merged[no]) merged[no].k = { blob: bundle.data, entry: bundle.index[no] };
+        });
       }
       if (token !== loadToken) return;
       clips = merged; if (clips) audio.removeAttribute('src');
-      notice('준비 완료 · ▶를 누르면 ' + ($('filter').value === 'left' ? '못 외운 것만' : '전체를') + ' 반복합니다. 화면을 꺼도 계속 재생됩니다.');
+      notice('준비 완료 · ▶를 누르면 ' + ($('filter').value === 'left' ? '못 외운 것만' : '전체를') + ' 반복합니다. 화면을 꺼도 계속 재생됩니다.' + (noKorean.length ? ' · 한국어 음성이 아직 없는 Day: ' + noKorean.map(day => day.replace(/\D+/g, '')).join(', ') + ' (예문만 나옵니다)' : ''));
       const last = state.items.find(item => item.no === prefs.last);
       if (last && wanted(last)) { state.current = last; state.index = state.queue.indexOf(last); if (!clips) seekTo(segment(last)[0]); showNow(); }
     } catch (error) { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else notice(error.message, true); }
