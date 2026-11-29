@@ -39,16 +39,16 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
     const body = JSON.parse(route.request().postData());
     calls.push(body);
     if (offline) return route.abort();
-    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: { 'Day 01': { version: 'a', parts: [{ name: 'toeic-01-part-00' }] } } } });
+    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
-      : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day 01')).toString('base64')
+      : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].slice(6, 8))).toString('base64')
       : body.fn === 'sentenceDeckLoad' ? { items: JSON.parse(JSON.stringify(items)), audio: { parts: [{ name: 'part-00', size: 3 }, { name: 'part-01', size: 3 }], version: 'v1' } }
       : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items).toString('base64') : '') : Buffer.from('abc').toString('base64'))
       : body.fn === 'sentenceDeckMark' ? { no: body.args[0], state: body.args[1], memorized: '2026-11-15' } : true;
@@ -327,7 +327,7 @@ test('TOEIC tab: plays the chosen Day from its own clip bundle, word then senten
   const { page, calls, context } = await open(null, { bundle: true });
   await page.click('[data-deck="toeic"]');
   await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
-  assert.deepStrictEqual(await page.$$eval('#group option', o => o.map(x => x.textContent)), ['Day 01', 'Day 02 (준비 중)']);
+  assert.deepStrictEqual(await page.$$eval('#group option', o => o.map(x => x.textContent)), ['여러 Day 골라서 듣기', 'Day 01', 'Day 02 (준비 중)']);
   assert.ok(await page.$eval('#weekLabel', n => n.hidden));
   assert.deepStrictEqual(await page.$$eval('#list [data-no]', r => r.map(x => Number(x.dataset.no))), [1001, 1002]);
   await page.evaluate(() => { window.PROGRAM_SECONDS = 3; });
@@ -339,5 +339,26 @@ test('TOEIC tab: plays the chosen Day from its own clip bundle, word then senten
   assert.strictEqual(calls.find(c => c.fn === 'sentenceDeckMark').args[2], 'toeic');
   await page.selectOption('#group', 'Day 02');
   await page.waitForFunction(() => /준비 중/.test(document.getElementById('notice').textContent));
+  await context.close();
+});
+
+test('TOEIC tab: several Days picked by hand are joined and played together, and the choice is remembered', async () => {
+  const { page, calls, context } = await open(null, { bundle: true, toeicDays: ['Day 01', 'Day 02'] });
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.selectOption('#group', 'pick');
+  await page.waitForFunction(() => /들을 Day를 골라 주세요/.test(document.getElementById('notice').textContent));
+  assert.strictEqual((await page.$$('#list [data-no]')).length, 0);
+  await page.click('#dayPick [data-day="Day 01"]'); await page.click('#dayPick [data-day="Day 02"]');
+  await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.deepStrictEqual(await page.$$eval('#list [data-no]', r => r.map(x => Number(x.dataset.no))), [1001, 1002, 2001]);
+  assert.match(await page.textContent('#summary'), /Day 01·02 0 \/ 3개/);
+  assert.deepStrictEqual(calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter(n => /^toeic/.test(n)), ['toeic-01-part-00', 'toeic-02-part-00']);
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 6; });
+  await page.click('#play');
+  const order = await playedOrder(page, 700);
+  assert.deepStrictEqual(order.slice(0, 4), [1001, 1002, 2001, 1001], order.join(','));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1:toeic')));
+  assert.strictEqual(saved.group, 'pick'); assert.deepStrictEqual(saved.days, ['Day 01', 'Day 02']);
   await context.close();
 });
