@@ -19,7 +19,22 @@ const clipOf = seconds => {
   head.writeUInt32LE(8000, 24); head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
   return Buffer.concat([head, data]);
 };
-function bundleBytes(items, seconds = 0.5) {
+// English part like the 300문장 recording: a fast reading (0.5s), a pause (0.3s), a slow reading (0.7s).
+const twoReadings = () => {
+  const rate = 8000, tone = s => Array.from({ length: rate * s }, (_, i) => Math.round(Math.sin(i * 440 * 2 * Math.PI / rate) * 12000));
+  const samples = [...tone(0.5), ...new Array(rate * 0.3).fill(0), ...tone(0.7)], head = Buffer.alloc(44), data = Buffer.alloc(samples.length * 2);
+  samples.forEach((v, i) => data.writeInt16LE(v, i * 2));
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+};
+function bundleBytes(items, seconds = 0.5, english = null) {
+  if (english) {
+    const A = clipOf(seconds), B = english, index = {};
+    items.forEach((item, i) => { index[item.no] = [i * (A.length + B.length), A.length, i * (A.length + B.length) + A.length, B.length]; });
+    const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
+    return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [A, B])]);
+  }
   const CLIP = clipOf(seconds), index = {}, n = CLIP.length; items.forEach((item, i) => { index[item.no] = [i * 2 * n, n, (i * 2 + 1) * n, n]; });
   const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
   return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [CLIP, CLIP])]);
@@ -39,7 +54,7 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, readings = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
@@ -50,7 +65,7 @@ async function open(context, { prefs, query = '', items = ITEMS, bundle = false,
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
       : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].split('-')[1].slice(-2)), body.args[0].split('-')[1].length > 2 ? 0.25 : 0.5).toString('base64')
       : body.fn === 'sentenceDeckLoad' ? { items: JSON.parse(JSON.stringify(items)), audio: { parts: [{ name: 'part-00', size: 3 }, { name: 'part-01', size: 3 }], version: 'v1' } }
-      : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items).toString('base64') : '') : Buffer.from('abc').toString('base64'))
+      : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items, 0.5, readings ? twoReadings() : null).toString('base64') : '') : Buffer.from('abc').toString('base64'))
       : body.fn === 'sentenceDeckMark' ? { no: body.args[0], state: body.args[1], memorized: '2026-11-15' } : true;
     await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result }) });
   });
@@ -369,7 +384,7 @@ test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and p
   await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
   const toeicParts = () => calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter(n => /^toeic/.test(n));
   assert.deepStrictEqual(toeicParts(), ['toeic-01-part-00'], 'Korean readings are not fetched until a mode needs them');
-  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['full', 'koen', 'enko', 'en', 'ko']);
+  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['full', 'koen', 'enko', 'en', 'ko', 'custom']);
   await page.selectOption('#mode', 'koen');
   await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
   assert.ok(toeicParts().includes('toeic-101-part-00'));
@@ -386,11 +401,55 @@ test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and p
 
 test('300 sentences: the order can be turned round, or one language played alone', async () => {
   const { page, context } = await open(null, { bundle: true });
-  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['koen', 'enko', 'en', 'ko']);
+  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['koen', 'enko', 'en', 'ko', 'custom']);
   await page.selectOption('#mode', 'ko');
   await page.evaluate(() => { window.PROGRAM_SECONDS = 3; });
   await page.click('#play');
   const order = await playedOrder(page, 400);
   assert.deepStrictEqual(order.slice(0, 4), [2, 3, 4, 2], order.join(','));   // 0.75s a sentence: one part only
+  await context.close();
+});
+
+test('my own order: the English part is cut into its fast and slow readings, and tracks can be repeated, removed and remembered', async () => {
+  const { page, context } = await open(null, { bundle: true, readings: true });
+  assert.ok(await page.$eval('#patternBox', n => n.hidden));
+  await page.selectOption('#mode', 'custom');
+  assert.deepStrictEqual(await page.$$eval('#patternChips button', b => b.map(x => x.textContent)), ['1 한국어', '2 영어 빠르게', '3 영어 천천히']);
+  // 한국어 once, then the fast reading three times
+  await page.click('#patternChips button[data-index="2"]');
+  await page.click('#patternAdd [data-part="b1"]'); await page.click('#patternAdd [data-part="b1"]');
+  assert.deepStrictEqual(await page.$$eval('#patternChips button', b => b.map(x => x.textContent)), ['1 한국어', '2 영어 빠르게', '2 영어 빠르게', '2 영어 빠르게']);
+  let started = false;   // a tapped row starts the new program itself
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 0.1; });   // one sentence a program
+  const programLength = async () => {
+    if (!started) await page.click('#play');
+    started = false;
+    await page.waitForFunction(() => { const a = document.getElementById('audio'); return (window.mediaLog.srcs || []).length >= 2 && a._end > 0 && a._end < 20; });
+    const length = await page.evaluate(() => document.getElementById('audio')._end);
+    await page.click('#play');   // pause
+    return length;
+  };
+  // 0.5s Korean + 3 x fast reading (~0.56s), each with a 0.25s gap
+  await page.evaluate(() => { window.mediaLog.srcs = []; });
+  let length = await programLength();
+  assert.ok(Math.abs(length - (0.75 + 3 * 0.81)) < 0.15, 'Korean + fast x3: ' + length);
+  // track 1, track 2, track 1 again
+  await page.click('#patternReset');
+  await page.click('#patternChips button[data-index="2"]'); await page.click('#patternAdd [data-part="a"]');
+  await page.evaluate(() => { window.mediaLog.srcs = []; }); started = true;
+  await page.$eval('[data-no="3"] .text', n => n.click());   // a sentence outside the program that was playing
+  length = await programLength();
+  assert.ok(Math.abs(length - (0.75 + 0.81 + 0.75)) < 0.15, 'Korean, fast, Korean: ' + length);
+  // the slow reading alone is the longer one
+  await page.click('#patternChips button[data-index="0"]'); await page.click('#patternChips button[data-index="0"]'); await page.click('#patternChips button[data-index="0"]');
+  await page.click('#play');
+  await page.waitForFunction(() => /하나 이상/.test(document.getElementById('notice').textContent));
+  await page.click('#patternAdd [data-part="b2"]');
+  await page.evaluate(() => { window.mediaLog.srcs = []; }); started = true;
+  await page.$eval('[data-no="4"] .text', n => n.click());
+  length = await programLength();
+  assert.ok(Math.abs(length - (0.76 + 0.25)) < 0.15, 'slow reading: ' + length);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1')));
+  assert.strictEqual(saved.mode, 'custom'); assert.deepStrictEqual(saved.pattern, ['b2']);
   await context.close();
 });
