@@ -453,3 +453,38 @@ test('my own order: the English part is cut into its fast and slow readings, and
   assert.strictEqual(saved.mode, 'custom'); assert.deepStrictEqual(saved.pattern, ['b2']);
   await context.close();
 });
+
+test('chunks: 1·2·3 twice, then 4·5·6 twice, and the player says which time it is', async () => {
+  const { page, context } = await open(null, { bundle: true, items: MANY, prefs: { filter: 'all', mode: 'en', week: 'all', chunk: '3', chunkTimes: '2' } });
+  assert.strictEqual(await page.inputValue('#chunk'), '3');
+  assert.ok(!(await page.$eval('#chunkTimesLabel', n => n.hidden)));
+  assert.match(await page.textContent('#settingsSummary'), /3문장씩 2번/);
+  await page.click('#play');
+  const order = await playedOrder(page, 1500);
+  assert.deepStrictEqual(order.slice(0, 13), [1, 2, 3, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7], order.join(','));
+  await context.close();
+});
+
+test('chunks: changing the chunk while playing carries on from the sentence after the one playing', async () => {
+  const { page, context } = await open(null, { bundle: true, items: MANY, prefs: { filter: 'all', mode: 'en', week: 'all' } });
+  await page.selectOption('#mode', 'koen');   // 1.5s a sentence: room to change both settings inside sentence 2
+  await page.click('#play');
+  await waitNow(page, 2);
+  await page.selectOption('#chunk', '2'); await page.selectOption('#chunkTimes', '3');
+  const order = [2, ...await playedOrder(page, 1300)].filter((no, i, all) => !i || no !== all[i - 1]);
+  const at = order.indexOf(3);
+  assert.deepStrictEqual(order.slice(order.indexOf(2), order.indexOf(2) + 9), [2, 3, 4, 3, 4, 3, 4, 5, 6], order.join(','));
+  await context.close();
+});
+
+test('the settings fold into one line and stay folded', async () => {
+  const { page, context } = await open();
+  assert.strictEqual(await page.getAttribute('#settingsToggle', 'aria-expanded'), 'true');
+  await page.click('#settingsToggle');
+  assert.ok(await page.$eval('#controls', n => n.hidden));
+  assert.match(await page.textContent('#settingsSummary'), /못 외운 것만/);
+  await page.reload();
+  await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.ok(await page.$eval('#controls', n => n.hidden));
+  await context.close();
+});

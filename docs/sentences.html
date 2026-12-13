@@ -20,19 +20,29 @@
     .tabs button { flex:1; border:0; border-radius:0; font-size:15px; font-weight:600; }
     .tabs button[aria-selected="true"] { background:#176f65; color:#fff; }
     .progress { margin:12px 0 4px; height:8px; background:#e2e9e6; border-radius:4px; overflow:hidden; } .progress div { height:100%; background:#176f65; width:0; transition:width .3s; }
-    .controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+    .settings-toggle { display:flex; align-items:center; gap:10px; width:100%; margin-top:14px; padding:10px 14px; border-radius:12px; text-align:left; background:#fff; }
+    .settings-toggle .gear { font-size:18px; color:#176f65; } .settings-toggle .sum { flex:1; min-width:0; font-size:14px; color:#33474c; overflow-wrap:anywhere; }
+    .settings-toggle .chev { width:10px; height:10px; border-right:2px solid #607277; border-bottom:2px solid #607277; transform:rotate(45deg); margin:0 4px 4px; }
+    .settings-toggle[aria-expanded="true"] .chev { transform:rotate(-135deg); margin-bottom:-4px; }
+    .controls { display:grid; gap:10px; margin-top:10px; }
+    .group { background:#fff; border:1px solid #d7e0dd; border-radius:12px; padding:12px 12px 14px; }
+    .group h2 { margin:0 0 10px; font-size:13px; font-weight:700; color:#176f65; letter-spacing:.02em; }
+    .group .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; align-items:end; }
     label { display:block; font-size:12px; font-weight:650; color:#4b6165; } label select,label input { margin-top:5px; width:100%; padding:8px 10px; }
     .range { display:flex; gap:8px; align-items:center; } .range input { width:100%; }
     .weekpick { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; } .weekpick[hidden] { display:none; }
-    .weekpick button { min-height:44px; padding:0 14px; border:1px solid #c5d2d0; border-radius:22px; background:#fff; color:#19262b; font:inherit; font-size:14px; }
+    .weekpick button { min-height:40px; padding:0 14px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; color:#19262b; font:inherit; font-size:14px; }
     .weekpick button[aria-pressed="true"] { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
-    .pattern { grid-column:1/-1; display:grid; gap:8px; padding:12px; border:1px solid #c5d2d0; border-radius:12px; background:#fff; } .pattern[hidden] { display:none; }
-    .pattern .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:14px; font-weight:600; color:#19262b; }
-    .pattern .head small { font-weight:400; color:#5b6b70; }
-    .pattern .row { display:flex; flex-wrap:wrap; gap:8px; } .pattern .row:empty::before { content:'트랙을 아래에서 넣어 주세요'; color:#a33; font-size:14px; line-height:44px; }
-    .pattern button { min-height:44px; padding:0 14px; border:1px solid #c5d2d0; border-radius:22px; background:#fff; color:#19262b; font:inherit; font-size:14px; }
-    .pattern #patternChips button { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
-    .pattern #patternAdd button { border-style:dashed; }
+    .pattern { grid-column:1/-1; display:grid; gap:10px; padding:12px; border-radius:10px; background:#f2f7f5; } .pattern[hidden] { display:none; }
+    .pattern .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; font-weight:650; color:#33474c; }
+    .pattern .head small { font-weight:400; color:#607277; }
+    .pattern .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    #patternChips:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:#b43e36; font-size:14px; line-height:40px; }
+    #patternChips button + button::before { content:'→'; margin-right:6px; color:#9fc4bc; font-weight:400; }
+    .pattern button { min-height:40px; padding:0 12px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; font-size:14px; }
+    #patternChips button { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
+    #patternAdd button { border-style:dashed; color:#176f65; }
+    #patternReset { border:0; background:transparent; color:#607277; text-decoration:underline; padding:0 4px; min-height:32px; font-size:13px; }
     .toggle { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; font-weight:400; color:#19262b; } .toggle input { width:20px; min-height:20px; margin:0; accent-color:#176f65; }
     .notice { min-height:20px; margin:12px 0; font-size:13px; color:#176f65; } .error { color:#b43e36; }
     .list { margin-top:8px; border-top:1px solid #d7e0dd; }
@@ -51,7 +61,7 @@
     .buttons .play { background:#176f65; color:#fff; border-color:#176f65; font-weight:700; }
     .buttons .mark-now[aria-pressed="true"] { background:#176f65; color:#fff; border-color:#176f65; }
     .setup { display:grid; gap:12px; margin:30px 0; } .setup button { background:#176f65; color:#fff; border-color:#176f65; }
-    @media (min-width:600px) { .controls { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+    @media (min-width:600px) { .group .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   </style>
 </head>
 <body>
@@ -59,25 +69,34 @@
   <header><div><h1 id="title">반복 듣기</h1><div class="meta" id="summary">불러오는 중</div></div><a href="words.html">단어장으로</a></header>
   <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
   <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+  <button type="button" id="settingsToggle" class="settings-toggle" aria-expanded="true" aria-controls="controls"><span class="gear" aria-hidden="true">⚙</span><span class="sum" id="settingsSummary">듣기 설정</span><span class="chev" aria-hidden="true"></span></button>
   <div class="controls" id="controls">
-    <label>들을 문장<select id="filter"><option value="left">못 외운 것만</option><option value="all">전체</option></select></label>
-    <label>재생 방식<select id="mode"></select></label>
-    <label>순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
-    <label>속도<select id="rate"><option value="0.8">0.8배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
-    <label id="groupLabel" hidden>Day<select id="group"></select></label>
-    <div id="patternBox" class="pattern" hidden>
-      <div class="head">재생 순서 (문장마다 이 순서로) <small>칸을 누르면 빠집니다</small></div>
-      <div id="patternChips" class="row" role="group" aria-label="지금 재생 순서"></div>
-      <div id="patternAdd" class="row" role="group" aria-label="트랙 넣기"></div>
-      <div class="row"><button id="patternReset" type="button">처음 순서로</button></div>
-    </div>
-    <label id="weekLabel">주차<select id="week"><option value="auto">이번 주 (자동)</option><option value="all">전체 (주차 없이)</option></select></label>
-    <div id="dayPick" class="weekpick" hidden role="group" aria-label="들을 Day 고르기"></div>
-    <div id="weekPick" class="weekpick" hidden role="group" aria-label="들을 주차 고르기"></div>
-    <label id="startLabel">시작일<input id="startDate" type="date"></label>
-    <label class="toggle" id="reviewLabel"><input id="review" type="checkbox" checked>지난 주 못 외운 것 포함</label>
-    <label id="rangeLabel">구간<span class="range"><input id="from" type="number" min="1" inputmode="numeric" aria-label="시작 번호"> ~ <input id="to" type="number" min="1" inputmode="numeric" aria-label="끝 번호"></span></label>
-    <label class="toggle"><input id="hide" type="checkbox"><span id="hideLabel">영어 가리기</span></label>
+    <section class="group" aria-labelledby="whatHead"><h2 id="whatHead">무엇을 들을까</h2><div class="grid">
+      <label>들을 문장<select id="filter"><option value="left">못 외운 것만</option><option value="all">전체</option></select></label>
+      <label id="groupLabel" hidden>Day<select id="group"></select></label>
+      <label id="weekLabel">주차<select id="week"><option value="auto">이번 주 (자동)</option><option value="all">전체 (주차 없이)</option></select></label>
+      <label id="startLabel">시작일<input id="startDate" type="date"></label>
+      <label id="rangeLabel">구간<span class="range"><input id="from" type="number" min="1" inputmode="numeric" aria-label="시작 번호"> ~ <input id="to" type="number" min="1" inputmode="numeric" aria-label="끝 번호"></span></label>
+      <div id="dayPick" class="weekpick" hidden role="group" aria-label="들을 Day 고르기"></div>
+      <div id="weekPick" class="weekpick" hidden role="group" aria-label="들을 주차 고르기"></div>
+      <label class="toggle" id="reviewLabel"><input id="review" type="checkbox" checked>지난 주 못 외운 것 포함</label>
+    </div></section>
+    <section class="group" aria-labelledby="howHead"><h2 id="howHead">어떻게 들을까</h2><div class="grid">
+      <label>재생 방식<select id="mode"></select></label>
+      <label>묶어서 반복<select id="chunk"><option value="1">안 함</option><option value="2">2문장씩</option><option value="3">3문장씩</option><option value="4">4문장씩</option><option value="5">5문장씩</option><option value="10">10문장씩</option></select></label>
+      <div id="patternBox" class="pattern" hidden>
+        <div class="head">문장마다 이 순서로 <small>칸을 누르면 빠집니다</small></div>
+        <div id="patternChips" class="chips" role="group" aria-label="지금 재생 순서"></div>
+        <div id="patternAdd" class="chips" role="group" aria-label="트랙 넣기"></div>
+        <div class="chips"><button id="patternReset" type="button">처음 순서로 되돌리기</button></div>
+      </div>
+      <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
+      <label>순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
+      <label>속도<select id="rate"><option value="0.8">0.8배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
+    </div></section>
+    <section class="group" aria-labelledby="viewHead"><h2 id="viewHead">화면</h2><div class="grid">
+      <label class="toggle"><input id="hide" type="checkbox"><span id="hideLabel">영어 가리기</span></label>
+    </div></section>
   </div>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
   <div id="list" class="list"></div>
@@ -227,24 +246,40 @@
   }
   const needsKorean = () => !!deck().perGroup && partsOf().includes('k');
   // Joins the sentences from queue[index] on, pass after pass, until the program is long enough.
-  async function buildProgram(queue, index, current) {
+  // Where the next sentence comes from: i = place in the queue, r = how many times its chunk has been played.
+  // "묶어서 반복": the sentences go in chunks (1·2·3, 4·5·6 …) and each chunk is played the chosen number of times.
+  const chunkSize = () => Number($('chunk').value) || 1, chunkTimes = () => chunkSize() > 1 ? Number($('chunkTimes').value) || 1 : 1;
+  function step(cursor, length) {
+    const size = chunkSize(); if (size <= 1) { cursor.i++; return; }
+    const first = Math.floor(cursor.i / size) * size, end = Math.min(first + size, length);
+    if (cursor.i + 1 < end) cursor.i++;
+    else if (cursor.r + 1 < chunkTimes()) { cursor.r++; cursor.i = first; }
+    else { cursor.r = 0; cursor.i = end; }
+  }
+  // The place after a played sentence, found again in a queue that may have been rebuilt since.
+  function cursorAfter(seg, queue) {
+    const i = seg.nextItem ? queue.indexOf(seg.nextItem) : -1;
+    return i >= 0 ? { i, r: seg.next.r } : { i: Math.max(0, queue.indexOf(seg.item) + 1), r: 0 };
+  }
+  async function buildProgram(queue, from, current) {
     const segs = [], chunks = []; let t = 0, added = 0;
-    queue = queue.slice();
+    queue = queue.slice(); const cursor = { i: from.i, r: from.r || 0 };
     while (t < programSeconds() && segs.length < 600) {
-      if (index >= queue.length) { if (segs.length && !added) break; queue = freshQueue(); index = 0; added = 0; if (!queue.length) break; }
-      const item = queue[index++], start = t;
+      if (cursor.i >= queue.length) { if (segs.length && !added) break; queue = freshQueue(); cursor.i = cursor.r = 0; added = 0; if (!queue.length) break; }
+      const item = queue[cursor.i], round = cursor.r, start = t;
+      step(cursor, queue.length);
       if (segs.length && !wanted(item)) continue;
       for (const part of partsOf(item)) {
         const samples = await clipPcm(item.no, part); if (!current()) return null;
         if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; }
       }
-      if (t > start) { segs.push({ item, start, end: t }); added++; } else if (!segs.length && index >= queue.length) break;
+      if (t > start) { segs.push({ item, start, end: t, round, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
     }
-    return segs.length ? { url: URL.createObjectURL(wav(chunks)), segs, queue, index } : null;
+    return segs.length ? { url: URL.createObjectURL(wav(chunks)), segs, queue, cursor: { ...cursor } } : null;
   }
   function prepareNext() {
     const mine = upcoming = { ready: null, done: false };
-    mine.promise = buildProgram(program.queue, program.index, () => upcoming === mine).then(made => {
+    mine.promise = buildProgram(program.queue, program.cursor, () => upcoming === mine).then(made => {
       if (upcoming !== mine) { if (made) URL.revokeObjectURL(made.url); return null; }
       mine.ready = made; mine.done = true; return made;
     });
@@ -255,7 +290,7 @@
     audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1;
     audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
     if (old) URL.revokeObjectURL(old.url);
-    announce(made.segs[0].item); prepareNext();
+    announce(made.segs[0].item, made.segs[0]); prepareNext();
   }
   function finished() { audio.pause(); state.current = null; showNow(); notice('🎉 이 구간을 모두 외웠어요! "전체"로 바꾸면 다시 들을 수 있습니다.'); }
   const onProgram = () => !!program && audio.getAttribute('src') === program.url;
@@ -264,7 +299,7 @@
     const mine = upcoming = { ready: null, done: false };
     // The first play must start inside the tap itself (iOS), so a silent second plays while the program is made.
     if (audio.paused) { audio.loop = true; audio.src = quietUrl; audio.play().catch(() => {}); }
-    const made = await buildProgram(state.queue, Math.max(0, state.queue.indexOf(item)), () => upcoming === mine);
+    const made = await buildProgram(state.queue, { i: Math.max(0, state.queue.indexOf(item)), r: 0 }, () => upcoming === mine);
     if (upcoming !== mine) { if (made) URL.revokeObjectURL(made.url); return; }
     if (made) begin(made); else { audio.pause(); notice('이 문장의 음성을 찾지 못했습니다.', true); }
   }
@@ -275,13 +310,14 @@
     nowSeg = found; seekGoal = { t: found.start, item, at: Date.now() };
     try { audio.currentTime = found.start; } catch (error) {}
     if (audio.paused) audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
-    announce(item);
+    announce(item, found);
   }
   // Settings changed while playing: finish this sentence, then continue with a program made for the new settings.
   function retune() {
     if (!clips || !program) return;
     if (!partsOf().length) { audio.pause(); notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; }
-    program.cut = true; program.queue = state.queue; program.index = Math.max(0, state.index + 1); prepareNext(); upcoming.after = state.current;
+    program.cursor = nowSeg && program.segs.includes(nowSeg) ? cursorAfter(nowSeg, state.queue) : { i: Math.max(0, state.index + 1), r: 0 };
+    program.cut = true; program.queue = state.queue; prepareNext(); upcoming.after = state.current;
   }
   function onProgramTime() {
     const t = audio.currentTime;
@@ -296,15 +332,15 @@
       // The new program continues after the sentence that was playing when it was asked for; if that one is over
       // before the program is ready, it is made again from the sentence starting now.
       if (upcoming && upcoming.ready && upcoming.after === nowSeg.item) { begin(upcoming.ready); return; }
-      if (!upcoming || upcoming.after !== seg.item) { program.index = Math.max(0, program.queue.indexOf(seg.item) + 1); prepareNext(); upcoming.after = seg.item; }
+      if (!upcoming || upcoming.after !== seg.item) { program.cursor = cursorAfter(seg, program.queue); prepareNext(); upcoming.after = seg.item; }
     }
     if (!wanted(seg.item)) {   // marked 외움 after the program was made
       const later = program.segs.find(one => one.start > seg.start && wanted(one.item));
-      if (later) { nowSeg = later; seekGoal = { t: later.start, item: later.item, at: Date.now() }; audio.currentTime = later.start; announce(later.item); return; }
+      if (later) { nowSeg = later; seekGoal = { t: later.start, item: later.item, at: Date.now() }; audio.currentTime = later.start; announce(later.item, later); return; }
       if (upcoming && upcoming.ready) { begin(upcoming.ready); return; }
       if (upcoming && upcoming.done) { finished(); return; }
     }
-    nowSeg = seg; announce(seg.item);
+    nowSeg = seg; announce(seg.item, seg);
   }
   function onProgramEnd() {
     const mine = upcoming;
@@ -329,7 +365,22 @@
   let prefs = {}, loadToken = 0;
   const state = { items: [], queue: [], index: -1, current: null, revealed: new Set(), plays: {} };
   const audio = $('audio');
-  function savePrefs() { store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...pattern], startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  // One line that says what is being played, shown on the folded settings button.
+  function settingsSummary() {
+    const bits = [$('filter').selectedOptions[0] ? $('filter').selectedOptions[0].text : ''];
+    if (deck().perGroup) { const days = activeDays(); bits.push(!days.length ? 'Day 고르기' : days.length === 1 ? days[0] : 'Day ' + days.map(d => d.replace(/\D+/, '')).join('·')); }
+    else { const w = $('week').value; bits.push(w === 'all' ? ($('from').value && $('to').value ? $('from').value + '–' + $('to').value + '번' : '전체') : w === 'pick' ? (picked.size ? [...picked].sort((x, y) => x - y).join('·') + '주차' : '주차 고르기') : w === 'auto' ? '이번 주' : w + '주차'); }
+    bits.push($('mode').value === 'custom' ? pattern.map(trackNo).join('→') : ($('mode').selectedOptions[0] || {}).text || '');
+    if (chunkSize() > 1) bits.push(chunkSize() + '문장씩 ' + chunkTimes() + '번');
+    if ($('order').value === 'shuffle') bits.push('섞기');
+    if ($('rate').value !== '1') bits.push($('rate').value + '배');
+    $('settingsSummary').textContent = bits.filter(Boolean).join(' · ');
+  }
+  function setSettingsOpen(open) {
+    $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
+    store('sentenceSettingsOpen', open ? '1' : '0');
+  }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...pattern], chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -408,8 +459,8 @@
     announce(item);
   }
   // A sentence starts sounding: count it, show it, and name it on the lock screen.
-  function announce(item) {
-    state.current = item; state.index = state.queue.indexOf(item);
+  function announce(item, seg) {
+    state.current = item; state.index = state.queue.indexOf(item); state.round = seg ? seg.round : 0;
     state.plays[item.no] = (state.plays[item.no] || 0) + 1;
     showNow(); savePrefs();
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: item.no + '. ' + item[deck().main], artist: $('hide').checked ? deck().title : item[deck().sub], album: deck().title });
@@ -481,7 +532,7 @@
   const subText = item => masked(item) ? (deck().sub === 'en' ? '영어 보기 (눌러서 확인)' : '뜻 보기 (눌러서 확인)') : item[deck().sub];
   function showNow() {
     const item = state.current; $('player').hidden = !state.items.length;
-    $('nowNo').textContent = item ? item.no + '번' + (activeWeeks().length ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개' : '재생할 항목을 고르거나 ▶를 누르세요';
+    $('nowNo').textContent = item ? item.no + '번' + (activeWeeks().length ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + (clips && chunkTimes() > 1 ? ' · ' + ((state.round || 0) + 1) + '/' + chunkTimes() + '회째' : '') + ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개' : '재생할 항목을 고르거나 ▶를 누르세요';
     $('nowMain').textContent = item ? item[deck().main] : '';
     $('nowSub').textContent = item ? subText(item) : ''; $('nowSub').classList.toggle('masked', !!item && masked(item));
     $('nowEx').textContent = item && item.example ? item.example + (masked(item) ? '' : '  ' + item.exampleKo) : '';
@@ -559,6 +610,9 @@
     if (deck().perGroup && needsKorean() !== koreanLoaded) { state.current = null; loadAudio(++loadToken); } else retune();
   }
   $('mode').addEventListener('change', orderChanged);
+  ['chunk', 'chunkTimes'].forEach(id => $(id).addEventListener('change', () => { $('chunkTimesLabel').hidden = chunkSize() <= 1; savePrefs(); retune(); showNow(); }));
+  $('settingsToggle').addEventListener('click', () => setSettingsOpen($('controls').hidden));
+  if (store('sentenceSettingsOpen') === '0') setSettingsOpen(false);
   $('patternChips').addEventListener('click', event => {
     const chip = event.target.closest('button[data-index]'); if (!chip) return;
     pattern.splice(Number(chip.dataset.index), 1); orderChanged();
@@ -594,8 +648,8 @@
     $('mode').replaceChildren(...deck().modes.map(([value, label]) => new Option(label, value)));
     $('hideLabel').textContent = deck().hideLabel;
     pattern = Array.isArray(prefs.pattern) && prefs.pattern.every(part => deck().tracks.some(t => t[0] === part)) ? prefs.pattern.slice(0, 12) : deck().pattern.slice();
-    ['filter', 'mode', 'order', 'rate'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
-    renderPattern();
+    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    renderPattern(); $('chunkTimesLabel').hidden = chunkSize() <= 1; settingsSummary();
     $('from').value = prefs.from || ''; $('to').value = prefs.to || ''; $('hide').checked = !!prefs.hide;
     $('startDate').value = prefs.startDate || todayKey(); $('review').checked = prefs.review !== false;
     $('list').replaceChildren(); $('summary').textContent = '불러오는 중'; notice(''); $('player').hidden = true;
@@ -636,7 +690,7 @@
     $('week').replaceChildren($('week').options[0], $('week').options[1], new Option('여러 주차 골라서 듣기', 'pick'), ...Array.from({ length: weekCount() }, (_, i) => { const [a, b] = weekRange(i + 1); return new Option((i + 1) + '주차 (' + a + '–' + b + ')', String(i + 1)); }));
     $('week').value = [...$('week').options].some(o => o.value === prefs.week) ? prefs.week : 'auto';
     picked.clear(); (prefs.weeks || []).forEach(w => { if (w >= 1 && w <= weekCount()) picked.add(Number(w)); });
-    weekPicker(); weekControls();
+    weekPicker(); weekControls(); settingsSummary();
     if (deck().perGroup) { $('from').value = ''; $('to').value = ''; }
     else { if (!$('from').value) $('from').value = 1; if (!$('to').value && state.items.length) $('to').value = state.items[state.items.length - 1].no; }
     render(); buildQueue();
