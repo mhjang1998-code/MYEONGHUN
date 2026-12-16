@@ -488,3 +488,40 @@ test('the settings fold into one line and stay folded', async () => {
   assert.ok(await page.$eval('#controls', n => n.hidden));
   await context.close();
 });
+
+test('my own order: with chunks, the passes after the first follow their own order, and a pause gives time to repeat', async () => {
+  const { page, context } = await open(null, { bundle: true, readings: true, prefs: { filter: 'all', week: 'all', mode: 'custom' } });
+  assert.ok(await page.$eval('#repeatEditor', n => n.hidden), 'one order while nothing repeats');
+  await page.selectOption('#chunk', '2');   // 2 times by default
+  assert.ok(!(await page.$eval('#repeatEditor', n => n.hidden)));
+  const chips = which => page.$$eval('.editor[data-which=' + which + '] [data-role=chips] button', b => b.map(x => x.textContent));
+  assert.deepStrictEqual(await chips('repeat'), ['2 영어 빠르게']);
+  // first time: Korean, fast x2; again: fast once
+  await page.click('.editor[data-which=first] [data-role=chips] button[data-index="2"]');
+  await page.click('.editor[data-which=first] [data-role=add] [data-part="b1"]');
+  assert.deepStrictEqual(await chips('first'), ['1 한국어', '2 영어 빠르게', '2 영어 빠르게']);
+  assert.match(await page.textContent('#settingsSummary'), /1→2→2 \/ 다시 2/);
+  // sentences 2 and 3 first (0.75 + 2 x 0.81 each), then again (0.81 each): one chunk is ~6.36s
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 6.3; window.mediaLog.srcs = []; });
+  await page.click('#play');
+  await page.waitForFunction(() => { const a = document.getElementById('audio'); return (window.mediaLog.srcs || []).length >= 2 && a._end > 0 && a._end < 20; });
+  let length = await page.evaluate(() => document.getElementById('audio')._end);
+  assert.ok(Math.abs(length - (2 * 2.37 + 2 * 0.81)) < 0.3, 'chunk with a shorter second pass: ' + length);
+  await page.click('#play');
+  // the pause track lasts as long as the clip before it
+  await page.click('.editor[data-which=repeat] [data-role=add] [data-part="p"]');
+  assert.deepStrictEqual(await chips('repeat'), ['2 영어 빠르게', '4 따라 말할 시간']);
+  await page.selectOption('#chunk', '1');
+  await page.click('.editor[data-which=first] [data-role=chips] button[data-index="0"]');
+  await page.click('.editor[data-which=first] [data-role=chips] button[data-index="0"]');
+  await page.click('.editor[data-which=first] [data-role=add] [data-part="p"]');
+  assert.deepStrictEqual(await chips('first'), ['2 영어 빠르게', '4 따라 말할 시간']);
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 0.1; window.mediaLog.srcs = []; });
+  await page.$eval('[data-no="4"] .text', n => n.click());
+  await page.waitForFunction(() => { const a = document.getElementById('audio'); return (window.mediaLog.srcs || []).length >= 2 && a._end > 0 && a._end < 20; });
+  length = await page.evaluate(() => document.getElementById('audio')._end);
+  assert.ok(Math.abs(length - 2 * 0.81) < 0.15, 'fast reading and as long a pause: ' + length);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1')));
+  assert.deepStrictEqual(saved.pattern, ['b1', 'p']); assert.deepStrictEqual(saved.patternRepeat, ['b1', 'p']);
+  await context.close();
+});

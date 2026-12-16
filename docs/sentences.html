@@ -37,11 +37,14 @@
     .pattern .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; font-weight:650; color:#33474c; }
     .pattern .head small { font-weight:400; color:#607277; }
     .pattern .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    #patternChips:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:#b43e36; font-size:14px; line-height:40px; }
-    #patternChips button + button::before { content:'→'; margin-right:6px; color:#9fc4bc; font-weight:400; }
+    .pattern .editor { display:grid; gap:8px; } .pattern .editor + .editor { padding-top:10px; border-top:1px dashed #c5d2d0; }
+    .pattern .editor h3 { margin:0; font-size:13px; color:#176f65; }
+    .pattern .chips[data-role=chips]:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:#b43e36; font-size:14px; line-height:40px; }
+    .pattern .chips[data-role=chips] button + button::before { content:'→'; margin-right:6px; color:#9fc4bc; font-weight:400; }
     .pattern button { min-height:40px; padding:0 12px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; font-size:14px; }
-    #patternChips button { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
-    #patternAdd button { border-style:dashed; color:#176f65; }
+    .pattern .chips[data-role=chips] button { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
+    .pattern .chips[data-role=add] button { border-style:dashed; color:#176f65; }
+    .pattern .chips[data-role=chips] button[data-part=p] { background:#e6f0ed; border-color:#9fc4bc; color:#176f65; }
     #patternReset { border:0; background:transparent; color:#607277; text-decoration:underline; padding:0 4px; min-height:32px; font-size:13px; }
     .toggle { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; font-weight:400; color:#19262b; } .toggle input { width:20px; min-height:20px; margin:0; accent-color:#176f65; }
     .notice { min-height:20px; margin:12px 0; font-size:13px; color:#176f65; } .error { color:#b43e36; }
@@ -86,8 +89,16 @@
       <label>묶어서 반복<select id="chunk"><option value="1">안 함</option><option value="2">2문장씩</option><option value="3">3문장씩</option><option value="4">4문장씩</option><option value="5">5문장씩</option><option value="10">10문장씩</option></select></label>
       <div id="patternBox" class="pattern" hidden>
         <div class="head">문장마다 이 순서로 <small>칸을 누르면 빠집니다</small></div>
-        <div id="patternChips" class="chips" role="group" aria-label="지금 재생 순서"></div>
-        <div id="patternAdd" class="chips" role="group" aria-label="트랙 넣기"></div>
+        <div class="editor" data-which="first">
+          <h3 id="firstHead" hidden>처음 들을 때 (1회째)</h3>
+          <div id="patternChips" class="chips" data-role="chips" role="group" aria-label="처음 재생 순서"></div>
+          <div id="patternAdd" class="chips" data-role="add" role="group" aria-label="트랙 넣기"></div>
+        </div>
+        <div class="editor" data-which="repeat" id="repeatEditor" hidden>
+          <h3>다시 들을 때 (2회째부터)</h3>
+          <div id="patternChips2" class="chips" data-role="chips" role="group" aria-label="다시 들을 때 재생 순서"></div>
+          <div id="patternAdd2" class="chips" data-role="add" role="group" aria-label="트랙 넣기"></div>
+        </div>
         <div class="chips"><button id="patternReset" type="button">처음 순서로 되돌리기</button></div>
       </div>
       <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
@@ -123,10 +134,10 @@
   // The English part holds two readings (300문장: fast, then slow); b1 and b2 are each of them, cut at the pause between.
   const DECKS = {
     s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full', ['a', 'b']], ['enko', '영어 2번 → 한국어', 'full', ['b', 'a']], ['en', '영어만', 'tail', ['b']], ['ko', '한국어만', 'head', ['a']], ['custom', '내 순서 (직접 만들기)', 'full']],
-      tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히']], pattern: ['a', 'b1', 'b2'] },
+      tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] },
     // perGroup: one clip bundle per Day, downloaded when that Day is chosen; several Days can be studied together.
     toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
-      tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석']], pattern: ['a', 'b1', 'b2'] }
+      tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] }
   };
   const $ = id => document.getElementById(id);
   const store = (name, value) => { try { if (value === undefined) return localStorage.getItem(name) || ''; localStorage.setItem(name, value); } catch (error) {} return ''; };
@@ -227,24 +238,31 @@
     pcm.set(key, samples); return samples;
   }
   const modeNow = () => deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
-  // The user's own order of tracks for each sentence ("내 순서"), kept per deck.
-  let pattern = [];
+  // The user's own order of tracks for each sentence ("내 순서"), kept per deck: one for the first time a chunk is
+  // played and one for the times after it (with "묶어서 반복"). p = a silence as long as the clip before it.
+  const orders = { first: [], repeat: [] };
   const trackName = part => (deck().tracks.find(t => t[0] === part) || [part, part])[1];
   const trackNo = part => deck().tracks.findIndex(t => t[0] === part) + 1;
-  const partsOf = () => $('mode').value === 'custom' ? pattern : modeNow()[3];
+  const repeating = () => $('mode').value === 'custom' && chunkTimes() > 1;
+  const partsOf = (round = 0) => $('mode').value !== 'custom' ? modeNow()[3] : round > 0 && repeating() ? orders.repeat : orders.first;
+  const allParts = () => $('mode').value !== 'custom' ? modeNow()[3] : repeating() ? [...orders.first, ...orders.repeat] : orders.first;
   function renderPattern() {
     $('patternBox').hidden = $('mode').value !== 'custom';
-    $('patternChips').replaceChildren(...pattern.map((part, i) => {
-      const chip = document.createElement('button'); chip.type = 'button'; chip.dataset.index = i;
-      chip.textContent = trackNo(part) + ' ' + trackName(part); chip.setAttribute('aria-label', (i + 1) + '번째: ' + trackName(part) + ', 누르면 빠짐');
-      return chip;
-    }));
-    $('patternAdd').replaceChildren(...deck().tracks.map(([part, name], i) => {
-      const add = document.createElement('button'); add.type = 'button'; add.dataset.part = part; add.textContent = '+ ' + (i + 1) + ' ' + name;
-      add.disabled = pattern.length >= 12; return add;
-    }));
+    $('repeatEditor').hidden = $('firstHead').hidden = !repeating();
+    ['first', 'repeat'].forEach(which => {
+      const box = document.querySelector('.editor[data-which=' + which + ']'), list = orders[which];
+      box.querySelector('[data-role=chips]').replaceChildren(...list.map((part, i) => {
+        const chip = document.createElement('button'); chip.type = 'button'; chip.dataset.index = i; chip.dataset.part = part;
+        chip.textContent = trackNo(part) + ' ' + trackName(part); chip.setAttribute('aria-label', (i + 1) + '번째: ' + trackName(part) + ', 누르면 빠짐');
+        return chip;
+      }));
+      box.querySelector('[data-role=add]').replaceChildren(...deck().tracks.map(([part, name], i) => {
+        const add = document.createElement('button'); add.type = 'button'; add.dataset.part = part; add.textContent = '+ ' + (i + 1) + ' ' + name;
+        add.disabled = list.length >= 12 || (part === 'p' && !list.length); return add;
+      }));
+    });
   }
-  const needsKorean = () => !!deck().perGroup && partsOf().includes('k');
+  const needsKorean = () => !!deck().perGroup && allParts().includes('k');
   // Joins the sentences from queue[index] on, pass after pass, until the program is long enough.
   // Where the next sentence comes from: i = place in the queue, r = how many times its chunk has been played.
   // "묶어서 반복": the sentences go in chunks (1·2·3, 4·5·6 …) and each chunk is played the chosen number of times.
@@ -269,9 +287,11 @@
       const item = queue[cursor.i], round = cursor.r, start = t;
       step(cursor, queue.length);
       if (segs.length && !wanted(item)) continue;
-      for (const part of partsOf(item)) {
-        const samples = await clipPcm(item.no, part); if (!current()) return null;
-        if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; }
+      let last = RATE * 2;
+      for (const part of partsOf(round)) {
+        // "따라 말할 시간": silence as long as the clip just played, to say it after the recording
+        const samples = part === 'p' ? new Int16Array(last) : await clipPcm(item.no, part); if (!current()) return null;
+        if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; if (part !== 'p') last = samples.length; }
       }
       if (t > start) { segs.push({ item, start, end: t, round, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
     }
@@ -370,7 +390,7 @@
     const bits = [$('filter').selectedOptions[0] ? $('filter').selectedOptions[0].text : ''];
     if (deck().perGroup) { const days = activeDays(); bits.push(!days.length ? 'Day 고르기' : days.length === 1 ? days[0] : 'Day ' + days.map(d => d.replace(/\D+/, '')).join('·')); }
     else { const w = $('week').value; bits.push(w === 'all' ? ($('from').value && $('to').value ? $('from').value + '–' + $('to').value + '번' : '전체') : w === 'pick' ? (picked.size ? [...picked].sort((x, y) => x - y).join('·') + '주차' : '주차 고르기') : w === 'auto' ? '이번 주' : w + '주차'); }
-    bits.push($('mode').value === 'custom' ? pattern.map(trackNo).join('→') : ($('mode').selectedOptions[0] || {}).text || '');
+    bits.push($('mode').value === 'custom' ? orders.first.map(trackNo).join('→') + (repeating() ? ' / 다시 ' + (orders.repeat.map(trackNo).join('→') || '없음') : '') : ($('mode').selectedOptions[0] || {}).text || '');
     if (chunkSize() > 1) bits.push(chunkSize() + '문장씩 ' + chunkTimes() + '번');
     if ($('order').value === 'shuffle') bits.push('섞기');
     if ($('rate').value !== '1') bits.push($('rate').value + '배');
@@ -380,7 +400,7 @@
     $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
     store('sentenceSettingsOpen', open ? '1' : '0');
   }
-  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...pattern], chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -610,18 +630,18 @@
     if (deck().perGroup && needsKorean() !== koreanLoaded) { state.current = null; loadAudio(++loadToken); } else retune();
   }
   $('mode').addEventListener('change', orderChanged);
-  ['chunk', 'chunkTimes'].forEach(id => $(id).addEventListener('change', () => { $('chunkTimesLabel').hidden = chunkSize() <= 1; savePrefs(); retune(); showNow(); }));
+  ['chunk', 'chunkTimes'].forEach(id => $(id).addEventListener('change', () => { $('chunkTimesLabel').hidden = chunkSize() <= 1; renderPattern(); orderChanged(); showNow(); }));
   $('settingsToggle').addEventListener('click', () => setSettingsOpen($('controls').hidden));
   if (store('sentenceSettingsOpen') === '0') setSettingsOpen(false);
-  $('patternChips').addEventListener('click', event => {
-    const chip = event.target.closest('button[data-index]'); if (!chip) return;
-    pattern.splice(Number(chip.dataset.index), 1); orderChanged();
+  $('patternBox').addEventListener('click', event => {
+    const box = event.target.closest('.editor'), button = event.target.closest('button');
+    if (button && button.id === 'patternReset') { orders.first = deck().pattern.slice(); orders.repeat = deck().repeat.slice(); orderChanged(); return; }
+    if (!box || !button) return;
+    const list = orders[box.dataset.which];
+    if (button.parentNode.dataset.role === 'chips') list.splice(Number(button.dataset.index), 1);
+    else if (list.length < 12) list.push(button.dataset.part);
+    orderChanged();
   });
-  $('patternAdd').addEventListener('click', event => {
-    const add = event.target.closest('button[data-part]'); if (!add || pattern.length >= 12) return;
-    pattern.push(add.dataset.part); orderChanged();
-  });
-  $('patternReset').addEventListener('click', () => { pattern = deck().pattern.slice(); orderChanged(); });
   $('rate').addEventListener('change', () => { audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; savePrefs(); });
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
@@ -647,7 +667,8 @@
     $('tabs').hidden = Object.keys(DECKS).length < 2;
     $('mode').replaceChildren(...deck().modes.map(([value, label]) => new Option(label, value)));
     $('hideLabel').textContent = deck().hideLabel;
-    pattern = Array.isArray(prefs.pattern) && prefs.pattern.every(part => deck().tracks.some(t => t[0] === part)) ? prefs.pattern.slice(0, 12) : deck().pattern.slice();
+    const valid = list => Array.isArray(list) && list.every(part => deck().tracks.some(t => t[0] === part)) ? list.slice(0, 12) : null;
+    orders.first = valid(prefs.pattern) || deck().pattern.slice(); orders.repeat = valid(prefs.patternRepeat) || deck().repeat.slice();
     ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
     renderPattern(); $('chunkTimesLabel').hidden = chunkSize() <= 1; settingsSummary();
     $('from').value = prefs.from || ''; $('to').value = prefs.to || ''; $('hide').checked = !!prefs.hide;
