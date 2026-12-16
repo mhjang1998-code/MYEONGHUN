@@ -525,3 +525,28 @@ test('my own order: with chunks, the passes after the first follow their own ord
   assert.deepStrictEqual(saved.pattern, ['b1', 'p']); assert.deepStrictEqual(saved.patternRepeat, ['b1', 'p']);
   await context.close();
 });
+
+test('my own order: the pause can be a multiple of the clip before it or a fixed number of seconds', async () => {
+  const { page, context } = await open(null, { bundle: true, readings: true, prefs: { filter: 'all', week: 'all', mode: 'custom', pattern: ['b1'] } });
+  assert.ok(await page.$eval('#pauseLabel', n => n.hidden), 'no pause track, no pause setting');
+  await page.click('.editor[data-which=first] [data-role=add] [data-part="p"]');
+  assert.ok(!(await page.$eval('#pauseLabel', n => n.hidden)));
+  const programLength = async row => {
+    await page.evaluate(() => { window.PROGRAM_SECONDS = 0.1; window.mediaLog.srcs = []; });
+    await page.$eval('[data-no="' + row + '"] .text', n => n.click());
+    await page.waitForFunction(() => { const a = document.getElementById('audio'); return (window.mediaLog.srcs || []).length >= 2 && a._end > 0 && a._end < 20; });
+    const length = await page.evaluate(() => document.getElementById('audio')._end);
+    await page.click('#play');
+    return length;
+  };
+  // fast reading ~0.56s + 0.25s gap, then the pause + 0.25s gap
+  await page.selectOption('#pauseLen', '2');
+  let length = await programLength(2);
+  assert.ok(Math.abs(length - (0.81 + 2 * 0.56 + 0.25)) < 0.15, 'twice the clip: ' + length);
+  await page.selectOption('#pauseLen', 's3');
+  length = await programLength(3);
+  assert.ok(Math.abs(length - (0.81 + 3 + 0.25)) < 0.15, 'three seconds: ' + length);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sentencePrefsV1')));
+  assert.strictEqual(saved.pauseLen, 's3');
+  await context.close();
+});

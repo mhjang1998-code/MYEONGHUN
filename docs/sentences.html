@@ -39,6 +39,7 @@
     .pattern .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
     .pattern .editor { display:grid; gap:8px; } .pattern .editor + .editor { padding-top:10px; border-top:1px dashed #c5d2d0; }
     .pattern .editor h3 { margin:0; font-size:13px; color:#176f65; }
+    .pattern .pause { display:flex; align-items:center; gap:10px; font-size:13px; } .pattern .pause select { margin:0; width:auto; flex:1; max-width:240px; }
     .pattern .chips[data-role=chips]:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:#b43e36; font-size:14px; line-height:40px; }
     .pattern .chips[data-role=chips] button + button::before { content:'→'; margin-right:6px; color:#9fc4bc; font-weight:400; }
     .pattern button { min-height:40px; padding:0 12px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; font-size:14px; }
@@ -99,6 +100,7 @@
           <div id="patternChips2" class="chips" data-role="chips" role="group" aria-label="다시 들을 때 재생 순서"></div>
           <div id="patternAdd2" class="chips" data-role="add" role="group" aria-label="트랙 넣기"></div>
         </div>
+        <label class="pause" id="pauseLabel">따라 말할 시간<select id="pauseLen"><option value="1">앞 트랙과 같게</option><option value="1.5">앞 트랙의 1.5배</option><option value="2">앞 트랙의 2배</option><option value="3">앞 트랙의 3배</option><option value="s2">2초</option><option value="s3">3초</option><option value="s5">5초</option></select></label>
         <div class="chips"><button id="patternReset" type="button">처음 순서로 되돌리기</button></div>
       </div>
       <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
@@ -249,6 +251,7 @@
   function renderPattern() {
     $('patternBox').hidden = $('mode').value !== 'custom';
     $('repeatEditor').hidden = $('firstHead').hidden = !repeating();
+    $('pauseLabel').hidden = !allParts().includes('p');
     ['first', 'repeat'].forEach(which => {
       const box = document.querySelector('.editor[data-which=' + which + ']'), list = orders[which];
       box.querySelector('[data-role=chips]').replaceChildren(...list.map((part, i) => {
@@ -279,6 +282,11 @@
     const i = seg.nextItem ? queue.indexOf(seg.nextItem) : -1;
     return i >= 0 ? { i, r: seg.next.r } : { i: Math.max(0, queue.indexOf(seg.item) + 1), r: 0 };
   }
+  // Length of the "따라 말할 시간" silence: a multiple of the clip before it, or a fixed number of seconds.
+  function pauseSamples(last) {
+    const value = $('pauseLen').value || '1';
+    return value[0] === 's' ? Math.round(RATE * Number(value.slice(1))) : Math.round(last * (Number(value) || 1));
+  }
   async function buildProgram(queue, from, current) {
     const segs = [], chunks = []; let t = 0, added = 0;
     queue = queue.slice(); const cursor = { i: from.i, r: from.r || 0 };
@@ -290,7 +298,7 @@
       let last = RATE * 2;
       for (const part of partsOf(round)) {
         // "따라 말할 시간": silence as long as the clip just played, to say it after the recording
-        const samples = part === 'p' ? new Int16Array(last) : await clipPcm(item.no, part); if (!current()) return null;
+        const samples = part === 'p' ? new Int16Array(pauseSamples(last)) : await clipPcm(item.no, part); if (!current()) return null;
         if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; if (part !== 'p') last = samples.length; }
       }
       if (t > start) { segs.push({ item, start, end: t, round, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
@@ -400,7 +408,7 @@
     $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
     store('sentenceSettingsOpen', open ? '1' : '0');
   }
-  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -630,6 +638,7 @@
     if (deck().perGroup && needsKorean() !== koreanLoaded) { state.current = null; loadAudio(++loadToken); } else retune();
   }
   $('mode').addEventListener('change', orderChanged);
+  $('pauseLen').addEventListener('change', orderChanged);
   ['chunk', 'chunkTimes'].forEach(id => $(id).addEventListener('change', () => { $('chunkTimesLabel').hidden = chunkSize() <= 1; renderPattern(); orderChanged(); showNow(); }));
   $('settingsToggle').addEventListener('click', () => setSettingsOpen($('controls').hidden));
   if (store('sentenceSettingsOpen') === '0') setSettingsOpen(false);
@@ -669,7 +678,7 @@
     $('hideLabel').textContent = deck().hideLabel;
     const valid = list => Array.isArray(list) && list.every(part => deck().tracks.some(t => t[0] === part)) ? list.slice(0, 12) : null;
     orders.first = valid(prefs.pattern) || deck().pattern.slice(); orders.repeat = valid(prefs.patternRepeat) || deck().repeat.slice();
-    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
     renderPattern(); $('chunkTimesLabel').hidden = chunkSize() <= 1; settingsSummary();
     $('from').value = prefs.from || ''; $('to').value = prefs.to || ''; $('hide').checked = !!prefs.hide;
     $('startDate').value = prefs.startDate || todayKey(); $('review').checked = prefs.review !== false;
