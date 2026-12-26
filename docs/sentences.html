@@ -3,85 +3,131 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7faf9">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="반복 듣기">
   <title>반복 듣기</title>
   <style>
-    :root { font:16px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; color:#19262b; background:#f7faf9; color-scheme:light; }
-    * { box-sizing:border-box; } body { margin:0; } [hidden] { display:none !important; }
-    button,select,input { font:inherit; color:inherit; border:1px solid #cad7d3; border-radius:8px; background:#fff; min-height:44px; }
-    button { padding:8px 12px; cursor:pointer; } button:disabled { opacity:.5; }
-    button:focus-visible,select:focus-visible,input:focus-visible { outline:3px solid #62a99e; outline-offset:2px; }
-    .app { max-width:720px; margin:auto; padding:16px 16px calc(240px + env(safe-area-inset-bottom)); }
+    /* Each tab has a color and a family of shapes: 300문장 circles, 대화문 speech bubbles, 토익 rounded squares.
+       --accent is for words and icons on the page, --solid for surfaces that carry white words. */
+    :root { font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",sans-serif; color-scheme:light dark;
+      --bg:#f2f2f7; --card:#fff; --fill:#ececf1; --thumb:#fff; --ink:#1c1c1e; --ink2:#5f5f66; --line:rgba(60,60,67,.15); --glass:rgba(255,255,255,.76); --rim:rgba(255,255,255,.7); --shade:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05); --bad:#c5281c;
+      --accent:#0a7565; --solid:#0a7d6c; --from:#0a8270; --to:#0b5688; --tint:rgba(10,130,112,.12); }
+    body[data-theme="talk"] { --accent:#4f4bd0; --solid:#5450d6; --from:#6657e8; --to:#3337b4; --tint:rgba(88,86,214,.12); }
+    body[data-theme="toeic"] { --accent:#b04300; --solid:#c04c08; --from:#c8520a; --to:#a0195c; --tint:rgba(200,82,10,.12); }
+    @media (prefers-color-scheme:dark) {
+      :root { --bg:#000; --card:#1c1c1e; --fill:#2c2c2f; --ink:#f5f5f7; --ink2:#a4a4ab; --line:rgba(235,235,245,.14); --glass:rgba(36,36,39,.76); --rim:rgba(255,255,255,.1); --shade:none; --thumb:#5a5a5f; --bad:#ff7a70; --accent:#4fd6bd; --tint:rgba(79,214,189,.16); }
+      body[data-theme="talk"] { --accent:#a5a2ff; --tint:rgba(142,140,255,.2); }
+      body[data-theme="toeic"] { --accent:#ffa35c; --tint:rgba(255,159,69,.18); }
+    }
+    html { background:var(--bg); scroll-padding-bottom:210px; -webkit-text-size-adjust:100%; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; } body { margin:0; word-break:keep-all; overflow-wrap:anywhere; color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; } [hidden] { display:none !important; }
+    svg { display:block; } button,select,input { font:inherit; color:inherit; border:0; border-radius:14px; background:var(--fill); min-height:44px; }
+    button { padding:8px 14px; cursor:pointer; transition:transform .18s,background-color .2s,color .2s,opacity .2s; } button:active { transform:scale(.96); } button:disabled { opacity:.4; }
+    button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    select { appearance:none; -webkit-appearance:none; text-overflow:ellipsis; background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16' fill='none' stroke='%238a8a90' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 5.5 3-3 3 3M2 10.500l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 12px center/10px 16px; }
+    .app { max-width:720px; margin:auto; padding:calc(14px + env(safe-area-inset-top)) 16px calc(250px + env(safe-area-inset-bottom)); }
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    h1 { font-size:21px; margin:0; } .meta { color:#607277; font-size:12px; } a { color:#176f65; }
-    .tabs { display:flex; margin-top:12px; border:1px solid #cad7d3; border-radius:8px; overflow:hidden; background:#fff; }
-    .tabs button { flex:1; border:0; border-radius:0; font-size:15px; font-weight:600; }
-    .tabs button[aria-selected="true"] { background:#176f65; color:#fff; }
-    .progress { margin:12px 0 4px; height:8px; background:#e2e9e6; border-radius:4px; overflow:hidden; } .progress div { height:100%; background:#176f65; width:0; transition:width .3s; }
-    .settings-toggle { display:flex; align-items:center; gap:10px; width:100%; margin-top:14px; padding:10px 14px; border-radius:12px; text-align:left; background:#fff; }
-    .settings-toggle .gear { font-size:18px; color:#176f65; } .settings-toggle .sum { flex:1; min-width:0; font-size:14px; color:#33474c; overflow-wrap:anywhere; }
-    .settings-toggle .chev { width:10px; height:10px; border-right:2px solid #607277; border-bottom:2px solid #607277; transform:rotate(45deg); margin:0 4px 4px; }
+    h1 { font-size:32px; line-height:1.15; font-weight:800; letter-spacing:-.025em; margin:0; } .meta { color:var(--ink2); font-size:13px; }
+    header a { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border-radius:18px; background:var(--card); box-shadow:var(--shade); color:var(--accent); font-size:14px; font-weight:600; text-decoration:none; }
+    /* one white thumb that slides under the chosen tab */
+    .tabs { position:relative; display:flex; margin-top:14px; padding:3px; border-radius:16px; background:var(--fill); }
+    .tabs::before { content:''; position:absolute; top:3px; bottom:3px; left:3px; width:calc((100% - 6px)/3); border-radius:13px; background:var(--thumb); box-shadow:0 2px 8px rgba(0,0,0,.12); transition:transform .35s cubic-bezier(.3,1.25,.5,1); }
+    body[data-theme="talk"] .tabs::before { transform:translateX(100%); } body[data-theme="toeic"] .tabs::before { transform:translateX(200%); }
+    .tabs button { position:relative; flex:1; min-height:40px; padding:0 4px; background:transparent; color:var(--ink2); font-size:15px; font-weight:600; } .tabs button[aria-selected="true"] { color:var(--accent); font-weight:700; } @media (prefers-color-scheme:dark) { .tabs button[aria-selected="true"] { color:#fff; } }
+    .hero { position:relative; display:flex; align-items:center; gap:16px; min-height:124px; margin-top:14px; padding:18px; border-radius:28px; overflow:hidden; color:#fff; background:linear-gradient(135deg,var(--from),var(--to)); }
+    .hero .shapes { position:absolute; inset:0; width:100%; height:100%; } .hero .shapes g { display:none; }
+    body[data-theme="s300"] .shapes .s300,body[data-theme="talk"] .shapes .talk,body[data-theme="toeic"] .shapes .toeic { display:block; }
+    .shapes g > * { transform-box:fill-box; transform-origin:center; animation:drift 9s ease-in-out infinite alternate paused; } .shapes g > :nth-child(2) { animation-duration:12s; animation-direction:alternate-reverse; } .shapes g > :nth-child(3) { animation-duration:7s; }
+    .playing .shapes g > * { animation-play-state:running; }
+    @keyframes drift { from { transform:none; } to { transform:translate(-8px,6px) rotate(8deg) scale(1.06); } }
+    .ring { position:relative; flex:none; width:84px; height:84px; } .ring svg { width:100%; height:100%; transform:rotate(-90deg); } .ring circle { fill:none; stroke-width:10; stroke:rgba(255,255,255,.26); }
+    .ring #bar { stroke:#fff; stroke-linecap:round; stroke-dasharray:0 100; transition:stroke-dasharray .6s cubic-bezier(.3,.9,.4,1); } .ring b { position:absolute; inset:0; display:grid; place-items:center; font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .hero .meta { position:relative; flex:1; min-width:0; color:#fff; font-size:15px; font-weight:500; line-height:1.45; } .hero .meta span { display:block; } .hero .meta span:first-child { font-size:20px; font-weight:700; letter-spacing:-.01em; } .hero .meta i { display:none; }
+    /* a small tile with a white glyph names a section, as in the iPhone's Settings */
+    .tile { flex:none; display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:linear-gradient(145deg,var(--from),var(--to)); color:#fff; } .tile svg { width:18px; height:18px; }
+    .glyph { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .settings-toggle { display:flex; align-items:center; gap:12px; width:100%; margin-top:12px; padding:12px 16px 12px 12px; border-radius:20px; text-align:left; background:var(--card); box-shadow:var(--shade); }
+    .settings-toggle .sum { flex:1; min-width:0; font-size:14px; font-weight:500; overflow-wrap:anywhere; }
+    .settings-toggle .chev { width:9px; height:9px; border-right:2.5px solid var(--ink2); border-bottom:2.5px solid var(--ink2); border-radius:1px; transform:rotate(45deg); margin:0 4px 4px; transition:transform .25s; }
     .settings-toggle[aria-expanded="true"] .chev { transform:rotate(-135deg); margin-bottom:-4px; }
-    .controls { display:grid; gap:10px; margin-top:10px; }
-    .group { background:#fff; border:1px solid #d7e0dd; border-radius:12px; padding:12px 12px 14px; }
-    .group h2 { margin:0 0 10px; font-size:13px; font-weight:700; color:#176f65; letter-spacing:.02em; }
-    .group .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; align-items:end; }
-    label { display:block; font-size:12px; font-weight:650; color:#4b6165; } label select,label input { margin-top:5px; width:100%; padding:8px 10px; }
+    .controls { display:grid; gap:12px; margin-top:12px; }
+    .group { background:var(--card); border-radius:24px; padding:16px; box-shadow:var(--shade); }
+    .group h2 { display:flex; align-items:center; gap:10px; margin:0 0 14px; font-size:17px; font-weight:700; letter-spacing:-.01em; }
+    .group .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 12px; align-items:end; }
+    label { display:block; font-size:13px; font-weight:500; color:var(--ink2); } label select,label input { margin-top:6px; width:100%; padding:10px 28px 10px 14px; font-size:15px; font-weight:500; color:var(--ink); } label input { padding-right:12px; }
+    input[type="date"] { appearance:none; -webkit-appearance:none; } input[type="file"] { padding:6px; font-size:13px; color:var(--ink2); } ::file-selector-button { min-height:32px; margin-right:10px; padding:0 14px; border:0; border-radius:10px; background:var(--card); color:var(--accent); font:inherit; font-weight:600; }
     .range { display:flex; gap:8px; align-items:center; } .range input { width:100%; }
     .weekpick { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; } .weekpick[hidden] { display:none; }
-    .weekpick button { min-height:40px; padding:0 14px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; color:#19262b; font:inherit; font-size:14px; }
-    .weekpick button[aria-pressed="true"] { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
-    .pattern { grid-column:1/-1; display:grid; gap:10px; padding:12px; border-radius:10px; background:#f2f7f5; } .pattern[hidden] { display:none; }
-    .pattern .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; font-weight:650; color:#33474c; }
-    .pattern .head small { font-weight:400; color:#607277; }
+    .weekpick button { min-height:40px; padding:0 16px; border-radius:20px; font-size:15px; font-weight:500; }
+    .weekpick button[aria-pressed="true"] { background:var(--solid); color:#fff; font-weight:600; }
+    .pattern { grid-column:1/-1; display:grid; gap:12px; padding:14px; border-radius:18px; background:var(--tint); } .pattern[hidden] { display:none; }
+    .pattern .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:14px; font-weight:600; color:var(--ink); }
+    .pattern .head small { font-weight:400; color:var(--ink2); }
     .pattern .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    .pattern .editor { display:grid; gap:8px; } .pattern .editor + .editor { padding-top:10px; border-top:1px dashed #c5d2d0; }
-    .pattern .editor h3 { margin:0; font-size:13px; color:#176f65; }
-    .pattern .pause { display:flex; align-items:center; gap:10px; font-size:13px; } .pattern .pause select { margin:0; width:auto; flex:1; max-width:240px; }
-    .pattern .chips[data-role=chips]:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:#b43e36; font-size:14px; line-height:40px; }
-    .pattern .chips[data-role=chips] button + button::before { content:'→'; margin-right:6px; color:#9fc4bc; font-weight:400; }
-    .pattern button { min-height:40px; padding:0 12px; border:1px solid #c5d2d0; border-radius:20px; background:#fff; font-size:14px; }
-    .pattern .chips[data-role=chips] button { background:#176f65; border-color:#176f65; color:#fff; font-weight:600; }
-    .pattern .chips[data-role=add] button { border-style:dashed; color:#176f65; }
-    .pattern .chips[data-role=chips] button[data-part=p] { background:#e6f0ed; border-color:#9fc4bc; color:#176f65; }
-    #patternReset { border:0; background:transparent; color:#607277; text-decoration:underline; padding:0 4px; min-height:32px; font-size:13px; }
-    .toggle { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; font-weight:400; color:#19262b; } .toggle input { width:20px; min-height:20px; margin:0; accent-color:#176f65; }
-    .notice { min-height:20px; margin:12px 0; font-size:13px; color:#176f65; } .error { color:#b43e36; }
-    .list { margin-top:8px; border-top:1px solid #d7e0dd; }
-    .row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid #e2e9e6; }
-    .row .no { font-variant-numeric:tabular-nums; color:#607277; font-size:13px; text-align:right; }
-    .row .text { text-align:left; border:0; background:transparent; padding:2px 0; min-height:44px; min-width:0; overflow-wrap:anywhere; }
-    .row .en { font-size:15px; font-weight:600; color:#176f65; } .row .ko { font-size:14px; margin-top:2px; }
-    .row .ex { font-size:13px; color:#4b6165; margin-top:4px; } .masked { color:#9aaaa8 !important; font-weight:400 !important; }
-    .row.current { background:#edf8f2; } .row.done .en,.row.done .ko { color:#7d8f8d; text-decoration:line-through; text-decoration-color:#b9c7c4; }
-    .mark { min-width:64px; font-size:13px; } .mark[aria-pressed="true"] { background:#176f65; color:#fff; border-color:#176f65; }
-    .list.talk { border-top:0; display:grid; gap:8px; } .list.talk h3 { margin:14px 0 2px; font-size:14px; color:#176f65; }
-    .list.talk .row { display:flex; border:0; padding:0; background:transparent; } .list.talk .row.b { justify-content:flex-end; } .list.talk .no,.list.talk .mark { display:none; }
-    .list.talk .text { max-width:84%; padding:10px 14px; border:1px solid #d7e0dd; border-radius:4px 16px 16px 16px; background:#fff; } .list.talk .b .text { border-radius:16px 4px 16px 16px; background:#e8f3ef; border-color:#cfe3dc; }
-    .list.talk .row.current .text { border-color:#176f65; box-shadow:0 0 0 2px #176f65; }
-    .player { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid #cad7d3; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(25,38,43,.08); }
-    .player .inner { max-width:720px; margin:auto; display:grid; gap:6px; }
-    .now-main { font-size:19px; font-weight:700; overflow-wrap:anywhere; cursor:pointer; } #nowNo { cursor:pointer; } .now-sub { font-size:16px; color:#176f65; min-height:22px; overflow-wrap:anywhere; text-align:left; border:0; background:transparent; padding:0; min-height:24px; }
-    .now-ex { font-size:13px; color:#4b6165; overflow-wrap:anywhere; }
-    .buttons { display:grid; grid-template-columns:1fr 1fr 1.4fr 1fr; gap:8px; margin-top:4px; }
-    .buttons .play { background:#176f65; color:#fff; border-color:#176f65; font-weight:700; }
-    .buttons .mark-now[aria-pressed="true"] { background:#176f65; color:#fff; border-color:#176f65; }
-    .buttons.three { grid-template-columns:1fr 1fr 2fr; } .buttons.three .mark-now { display:none; }
-    .wide { grid-column:1/-1; } .save { display:grid; gap:8px; } .save button,.save a { display:block; width:100%; min-height:44px; padding:10px 12px; border-radius:8px; text-align:center; font-size:15px; font-weight:600; } .save .go { background:#176f65; color:#fff; border:1px solid #176f65; text-decoration:none; } .hint { margin:0; font-size:12px; color:#607277; }
-    .setup { display:grid; gap:12px; margin:30px 0; } .setup button { background:#176f65; color:#fff; border-color:#176f65; }
+    .pattern .editor { display:grid; gap:8px; } .pattern .editor + .editor { padding-top:12px; border-top:1px solid var(--line); }
+    .pattern .editor h3 { margin:0; font-size:13px; color:var(--accent); }
+    .pattern .pause { display:flex; align-items:center; gap:10px; font-size:13px; } .pattern .pause select { margin:0; width:auto; flex:1; max-width:240px; background-color:var(--card); }
+    .pattern .chips[data-role=chips]:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:var(--bad); font-size:14px; line-height:40px; }
+    .pattern .chips[data-role=chips] button + button::before { content:'→'; margin-right:6px; opacity:.6; font-weight:400; }
+    .pattern button { min-height:40px; padding:0 14px; border-radius:20px; background:var(--card); font-size:14px; }
+    .pattern .chips[data-role=chips] button { background:var(--solid); color:#fff; font-weight:600; }
+    .pattern .chips[data-role=add] button { color:var(--accent); font-weight:500; }
+    .pattern .chips[data-role=chips] button[data-part=p] { background:var(--card); box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent); }
+    #patternReset { background:transparent; color:var(--ink2); padding:0 4px; min-height:32px; font-size:13px; text-decoration:underline; }
+    .toggle { display:flex; flex-direction:row-reverse; justify-content:space-between; align-items:center; gap:12px; min-height:44px; grid-column:1/-1; font-size:16px; font-weight:400; color:var(--ink); }
+    .toggle input { appearance:none; -webkit-appearance:none; position:relative; flex:none; width:51px; height:31px; min-height:31px; margin:0; padding:0; border-radius:16px; background:var(--fill); box-shadow:inset 0 0 0 1px var(--line); cursor:pointer; transition:background-color .25s; }
+    .toggle input::after { content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); transition:transform .25s; } .toggle input:checked { background:var(--solid); } .toggle input:checked::after { transform:translateX(20px); }
+    .notice { min-height:20px; margin:14px 4px; font-size:13px; line-height:1.45; color:var(--ink2); } .notice.error { color:var(--bad); }
+    .list { margin-top:8px; padding:4px 0; border-radius:24px; background:var(--card); box-shadow:var(--shade); overflow:hidden; } .list:empty { display:none; }
+    .row { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr) auto; gap:12px; align-items:center; padding:11px 14px 11px 12px; transition:background-color .3s; } .row + .row::before { content:''; position:absolute; top:0; left:60px; right:0; height:1px; background:var(--line); }
+    .row .no { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--fill); font-variant-numeric:tabular-nums; color:var(--ink2); font-size:13px; font-weight:600; } body[data-theme="toeic"] .row .no { border-radius:11px; }
+    .row .text { text-align:left; border-radius:0; background:transparent; padding:2px 0; min-height:44px; min-width:0; overflow-wrap:anywhere; }
+    .row .en { font-size:16px; font-weight:600; letter-spacing:-.01em; color:var(--accent); } .row .ko { font-size:15px; } .row .text > * + * { margin-top:3px; }
+    .row .ex { font-size:13px; color:var(--ink2); } .masked { color:var(--ink2) !important; font-weight:400 !important; }
+    .row.current { background:var(--tint); } .row.current .no { background:var(--solid); color:#fff; } .row.done .en,.row.done .ko { color:var(--ink2); text-decoration:line-through; text-decoration-color:var(--line); }
+    .mark { min-width:62px; min-height:36px; padding:0 12px; border-radius:18px; font-size:13px; font-weight:600; color:var(--ink2); } .mark[aria-pressed="true"] { background:var(--solid); color:#fff; }
+    .list.talk { display:grid; gap:8px; padding:0; border-radius:0; background:transparent; box-shadow:none; overflow:visible; } .list.talk h3 { margin:20px 4px 4px; font-size:18px; font-weight:700; letter-spacing:-.01em; } .list.talk h3:first-child { margin-top:4px; }
+    .list.talk .row { display:flex; padding:0; background:transparent; } .list.talk .row::before { display:none; } .list.talk .row.b { justify-content:flex-end; } .list.talk .no,.list.talk .mark { display:none; }
+    .list.talk .text { max-width:84%; padding:11px 16px; border-radius:22px 22px 22px 6px; background:var(--card); box-shadow:var(--shade); transition:transform .25s,box-shadow .25s; } .list.talk .b .text { border-radius:22px 22px 6px 22px; background:var(--solid); color:#fff; } .list.talk .b .en { color:#fff; } .list.talk .b .masked { color:rgba(255,255,255,.85) !important; }
+    .list.talk .row.current .text { box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent); }
+    /* the player floats over the list as a sheet of glass */
+    .player { position:fixed; left:10px; right:10px; bottom:calc(8px + env(safe-area-inset-bottom)*.7); max-width:720px; margin:auto; padding:14px 16px 12px; border-radius:32px; background:var(--glass); -webkit-backdrop-filter:blur(28px) saturate(1.8); backdrop-filter:blur(28px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim),0 12px 40px rgba(0,0,0,.2); }
+    .player .inner { display:grid; gap:12px; } .now { display:flex; gap:14px; align-items:center; } .now .words { flex:1; min-width:0; }
+    .art { flex:none; display:flex; align-items:center; justify-content:center; gap:4px; width:58px; height:58px; background:linear-gradient(145deg,var(--from),var(--to)); border-radius:50%; } body[data-theme="talk"] .art { border-radius:20px 20px 20px 5px; } body[data-theme="toeic"] .art { border-radius:17px; }
+    .art i { width:5px; height:26px; border-radius:3px; background:#fff; transform:scaleY(.2); } .playing .art i { animation:beat .9s ease-in-out infinite alternate; } .playing .art i:nth-child(2) { animation-duration:.65s; } .playing .art i:nth-child(3) { animation-duration:1.1s; } .playing .art i:nth-child(4) { animation-duration:.75s; }
+    @keyframes beat { from { transform:scaleY(.25); } to { transform:scaleY(1); } }
+    #nowNo { cursor:pointer; font-size:12px; font-weight:500; } .now-main { margin-top:2px; font-size:18px; font-weight:700; line-height:1.3; letter-spacing:-.01em; overflow-wrap:anywhere; cursor:pointer; } .now-sub { margin-top:2px; font-size:15px; font-weight:500; color:var(--accent); overflow-wrap:anywhere; text-align:left; border-radius:4px; background:transparent; padding:0; min-height:24px; }
+    .now-ex { font-size:13px; color:var(--ink2); overflow-wrap:anywhere; }
+    .buttons { display:grid; grid-template-columns:1fr auto auto auto 1fr; gap:10px; align-items:center; } .buttons button { display:grid; place-items:center; padding:0; }
+    .round { width:50px; height:50px; border-radius:50%; background:transparent; } .round svg { width:28px; height:28px; fill:currentColor; } .round .glyph { width:24px; height:24px; fill:none; } #openSettings { justify-self:start; color:var(--ink2); }
+    .buttons .play { width:68px; height:68px; border-radius:50%; background:linear-gradient(145deg,var(--from),var(--to)); color:#fff; box-shadow:0 6px 18px var(--tint); } .play svg { width:32px; height:32px; fill:currentColor; } .play .pause-shape,.playing .play .play-shape { display:none; } .playing .play .pause-shape { display:block; }
+    .buttons .mark-now { justify-self:end; min-width:66px; min-height:40px; padding:0 12px; border-radius:20px; font-size:14px; font-weight:600; } .buttons .mark-now[aria-pressed="true"] { background:var(--solid); color:#fff; } .buttons.three .mark-now { visibility:hidden; }
+    .wide,body[data-theme="talk"] #groupLabel { grid-column:1/-1; } .save { display:grid; gap:10px; } .save button,.save a { display:block; width:100%; min-height:50px; padding:13px 12px; border-radius:16px; text-align:center; font-size:16px; font-weight:600; color:var(--accent); } .save .go { background:var(--solid); color:#fff; text-decoration:none; } .hint { margin:0; font-size:13px; line-height:1.45; color:var(--ink2); }
+    .setup { display:grid; gap:14px; padding:20px; } .setup .meta { margin:0; font-size:15px; line-height:1.5; } .setup button { min-height:50px; border-radius:16px; background:var(--solid); color:#fff; font-weight:600; }
     @media (min-width:600px) { .group .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
   </style>
 </head>
-<body>
+<body data-theme="s300">
 <main class="app">
-  <header><div><h1 id="title">반복 듣기</h1><div class="meta" id="summary">불러오는 중</div></div><a href="words.html">단어장으로</a></header>
+  <header><div><h1 id="title">반복 듣기</h1></div><a href="words.html">단어장</a></header>
   <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="talk">대화문</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
-  <div class="progress" aria-hidden="true"><div id="bar"></div></div>
-  <button type="button" id="settingsToggle" class="settings-toggle" aria-expanded="true" aria-controls="controls"><span class="gear" aria-hidden="true">⚙</span><span class="sum" id="settingsSummary">듣기 설정</span><span class="chev" aria-hidden="true"></span></button>
+  <section class="hero" aria-label="진행 상황">
+    <svg class="shapes" viewBox="0 0 360 124" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" fill="#fff">
+      <g class="s300"><circle cx="318" cy="22" r="58" opacity=".13"/><circle cx="262" cy="104" r="40" opacity=".12"/><circle cx="338" cy="104" r="22" opacity=".2"/></g>
+      <g class="talk"><path d="M262 -14h84a26 26 0 0 1 26 26v36a26 26 0 0 1-26 26h-84a26 26 0 0 1-26-26V12a26 26 0 0 1 26-26z" opacity=".13"/><path d="M216 66h62a22 22 0 0 1 22 22v18a22 22 0 0 1-22 22h-78v-40a22 22 0 0 1 16-22z" opacity=".12"/><circle cx="334" cy="102" r="17" opacity=".2"/></g>
+      <g class="toeic"><rect x="268" y="-34" width="104" height="104" rx="30" opacity=".13" transform="rotate(18 320 18)"/><rect x="226" y="70" width="66" height="66" rx="20" opacity=".12"/><rect x="316" y="84" width="34" height="34" rx="11" opacity=".2"/></g>
+    </svg>
+    <div class="ring" id="ring" aria-hidden="true"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36"/><circle id="bar" cx="42" cy="42" r="36" pathLength="100"/></svg><b id="percent">0%</b></div>
+    <div class="meta" id="summary">불러오는 중</div>
+  </section>
+  <button type="button" id="settingsToggle" class="settings-toggle" aria-expanded="true" aria-controls="controls"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M4 7h8m6 0h2M4 17h2m6 0h8"/><circle cx="15" cy="7" r="2.600"/><circle cx="9" cy="17" r="2.600"/></svg></span><span class="sum" id="settingsSummary">듣기 설정</span><span class="chev" aria-hidden="true"></span></button>
   <div class="controls" id="controls">
-    <section class="group" aria-labelledby="whatHead"><h2 id="whatHead">무엇을 들을까</h2><div class="grid">
+    <section class="group" aria-labelledby="whatHead"><h2 id="whatHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.500 6h.01M4.500 12h.01M4.500 18h.01" stroke-width="3"/></svg></span>무엇을 들을까</h2><div class="grid">
       <label id="filterLabel">들을 문장<select id="filter"><option value="left">못 외운 것만</option><option value="all">전체</option></select></label>
       <label id="groupLabel" hidden><span id="groupName">Day</span><select id="group"></select></label>
       <label id="weekLabel">주차<select id="week"><option value="auto">이번 주 (자동)</option><option value="all">전체 (주차 없이)</option></select></label>
@@ -91,7 +137,7 @@
       <div id="weekPick" class="weekpick" hidden role="group" aria-label="들을 주차 고르기"></div>
       <label class="toggle" id="reviewLabel"><input id="review" type="checkbox" checked>지난 주 못 외운 것 포함</label>
     </div></section>
-    <section class="group" aria-labelledby="howHead"><h2 id="howHead">어떻게 들을까</h2><div class="grid">
+    <section class="group" aria-labelledby="howHead"><h2 id="howHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></svg></span>어떻게 들을까</h2><div class="grid">
       <label>재생 방식<select id="mode"></select></label>
       <label>묶어서 반복<select id="chunk"><option value="1">안 함</option><option value="2">2문장씩</option><option value="3">3문장씩</option><option value="4">4문장씩</option><option value="5">5문장씩</option><option value="10">10문장씩</option></select></label>
       <div id="patternBox" class="pattern" hidden>
@@ -116,19 +162,19 @@
       <label>문장 사이 쉼<select id="gap"><option value="0">짧게</option><option value="0.6">조금</option><option value="1.5">길게</option><option value="3">아주 길게</option></select></label>
       <label id="rateLabel">속도<select id="rate"><option value="0.6">0.6배</option><option value="0.7">0.7배</option><option value="0.8">0.8배</option><option value="0.9">0.9배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
     </div></section>
-    <section class="group" aria-labelledby="musicHead"><h2 id="musicHead">배경 음악</h2><div class="grid">
+    <section class="group" aria-labelledby="musicHead"><h2 id="musicHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg></span>배경 음악</h2><div class="grid">
       <p class="hint wide">누른 곡을 차례로 이어서 틉니다. 모두 끄면 음악 없이 나옵니다.</p>
       <div id="music" class="weekpick" role="group" aria-label="배경 음악 고르기"></div>
       <label id="musicLevelLabel" hidden>음악 크기<select id="musicLevel"><option value="0.12">작게</option><option value="0.25" selected>보통</option><option value="0.45">크게</option></select></label>
       <label id="ownLabel" class="wide">내 폰에 있는 노래 넣기 (여러 개, 5곡까지)<input id="ownSong" type="file" accept="audio/*,.mp3,.m4a,.wav" multiple></label>
       <button type="button" id="ownClear" class="wide" hidden>넣은 노래 모두 빼기</button>
     </div></section>
-    <section class="group" aria-labelledby="saveHead"><h2 id="saveHead">MP3로 저장</h2><div class="save">
+    <section class="group" aria-labelledby="saveHead"><h2 id="saveHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M12 4v11m-4.500-4.500L12 15l4.500-4.500M5 20h14"/></svg></span>MP3로 저장</h2><div class="save">
       <p class="hint" id="saveHint">지금 고른 내용 · 재생 방식 · 음악 그대로 파일 하나로 만듭니다.</p>
       <button type="button" id="makeMp3">MP3 만들기</button>
       <a id="saveMp3" class="go" hidden>파일 저장</a>
     </div></section>
-    <section class="group" aria-labelledby="viewHead"><h2 id="viewHead">화면</h2><div class="grid">
+    <section class="group" aria-labelledby="viewHead"><h2 id="viewHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg></span>화면</h2><div class="grid">
       <label class="toggle"><input id="hide" type="checkbox"><span id="hideLabel">영어 가리기</span></label>
     </div></section>
   </div>
@@ -137,14 +183,15 @@
 </main>
 <section class="player" id="player" hidden>
   <div class="inner">
-    <div class="meta" id="nowNo"></div>
-    <div class="now-main" id="nowMain"></div>
-    <button type="button" class="now-sub" id="nowSub"></button>
-    <div class="now-ex" id="nowEx"></div>
+    <div class="now">
+      <div class="art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="words"><div class="meta" id="nowNo"></div><div class="now-main" id="nowMain"></div><button type="button" class="now-sub" id="nowSub"></button><div class="now-ex" id="nowEx"></div></div>
+    </div>
     <div class="buttons" id="buttons">
-      <button type="button" id="prev" aria-label="이전">⏮</button>
-      <button type="button" id="next" aria-label="다음">⏭</button>
-      <button type="button" id="play" class="play">▶ 재생</button>
+      <button type="button" id="openSettings" class="round" aria-label="듣기 설정 열기"><svg class="glyph" viewBox="0 0 24 24"><path d="M4 7h8m6 0h2M4 17h2m6 0h8"/><circle cx="15" cy="7" r="2.600"/><circle cx="9" cy="17" r="2.600"/></svg></button>
+      <button type="button" id="prev" class="round" aria-label="이전"><svg viewBox="0 0 28 28"><path d="M13.300 7.300v13.400a1.300 1.300 0 0 1-2 1.100L1.900 15.200a1.400 1.400 0 0 1 0-2.400l9.400-6.600a1.300 1.300 0 0 1 2 1.100zM26.300 7.300v13.400a1.300 1.300 0 0 1-2 1.100l-9.400-6.600a1.400 1.400 0 0 1 0-2.400l9.400-6.600a1.300 1.300 0 0 1 2 1.100z"/></svg></button>
+      <button type="button" id="play" class="play" aria-label="재생"><svg class="play-shape" viewBox="0 0 32 32"><path d="M9 5.900v20.200a1.900 1.900 0 0 0 2.900 1.600l16.300-10.100a1.900 1.900 0 0 0 0-3.200L11.900 4.300A1.900 1.900 0 0 0 9 5.900z"/></svg><svg class="pause-shape" viewBox="0 0 32 32"><rect x="7" y="5" width="6.500" height="22" rx="2.200"/><rect x="18.500" y="5" width="6.500" height="22" rx="2.200"/></svg></button>
+      <button type="button" id="next" class="round" aria-label="다음"><svg viewBox="0 0 28 28"><path d="M14.700 7.300v13.400a1.300 1.300 0 0 0 2 1.100l9.400-6.600a1.400 1.400 0 0 0 0-2.400l-9.400-6.600a1.300 1.300 0 0 0-2 1.100zM1.700 7.300v13.400a1.300 1.300 0 0 0 2 1.100l9.400-6.600a1.400 1.400 0 0 0 0-2.400L3.700 6.200a1.300 1.300 0 0 0-2 1.100z"/></svg></button>
       <button type="button" id="markNow" class="mark-now" aria-pressed="false">외움</button>
     </div>
   </div>
@@ -748,8 +795,9 @@
     buildQueueKeeping(); next(1);
   });
   audio.addEventListener('playing', () => { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
-  audio.addEventListener('play', () => { $('play').textContent = '⏸ 멈춤'; if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
-  audio.addEventListener('pause', () => { $('play').textContent = '▶ 재생'; if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
+  function showPlaying(on) { document.body.classList.toggle('playing', on); $('play').setAttribute('aria-label', on ? '멈춤' : '재생'); }
+  audio.addEventListener('play', () => { showPlaying(true); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
+  audio.addEventListener('pause', () => { showPlaying(false); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
   if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('play', () => { if (clips && !onProgram() && state.current) play(state.current); else audio.play(); });
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
@@ -771,22 +819,31 @@
     if (item) { const row = document.querySelector('[data-no="' + item.no + '"]'); if (row) row.classList.add('current'); }
     if (item && item.no !== shownNo) { shownNo = item.no; scrollToCurrent(false); }
   }
+  // The ring in the colored card; a conversation has nothing to memorize, so it has no ring.
+  function showProgress(done, total) {
+    const percent = total ? done / total * 100 : 0; $('ring').hidden = done === null;
+    $('bar').style.strokeDasharray = percent + ' 100'; $('bar').style.opacity = percent ? 1 : 0; $('percent').textContent = (percent > 0 && percent < 1 ? 1 : Math.floor(percent)) + '%';
+  }
+  // One line for each part of the summary; the dots between them stay in the text only.
+  function showSummary(text) {
+    $('summary').replaceChildren(...text.split(' · ').flatMap((part, i) => { const line = document.createElement('span'), dot = document.createElement('i'); line.textContent = part; dot.textContent = ' · '; return i ? [dot, line] : [line]; }));
+  }
   function summary() {
     if (deck().talk) {
       const own = state.items.filter(inRange), scenes = new Set(own.map(item => item.group)).size;
-      $('summary').textContent = talkChoice() + ' · 대화 ' + scenes + '편 · ' + own.length + '줄'; $('bar').style.width = '0'; return;
+      showSummary(talkChoice() + ' · 대화 ' + scenes + '편 · ' + own.length + '줄'); showProgress(null); return;
     }
     const done = state.items.filter(item => item.state === '외움').length, total = state.items.length;
     if (deck().perGroup) {
       const days = activeDays(), own = state.items.filter(item => days.includes(item.group)), ownDone = own.filter(item => item.state === '외움').length;
       const label = days.length === 1 ? days[0] : days.length <= 4 ? 'Day ' + days.map(day => day.replace(/\D+/, '')).join('·') : 'Day ' + days.length + '개';
-      $('summary').textContent = '외움 ' + done + ' / ' + total + '개 · ' + (days.length ? label + ' ' + ownDone + ' / ' + own.length + '개' : '들을 Day를 골라 주세요');
-      $('bar').style.width = own.length ? (ownDone / own.length * 100) + '%' : '0'; return;
+      showSummary('외움 ' + done + ' / ' + total + '개 · ' + (days.length ? label + ' ' + ownDone + ' / ' + own.length + '개' : '들을 Day를 골라 주세요'));
+      showProgress(ownDone, own.length); return;
     }
     const weeks = activeWeeks(), own = state.items.filter(item => weeks.includes(weekOf(item.no)));
     const label = weeks.length === 1 ? weeks[0] + '주차(' + weekRange(weeks[0]).join('–') + ')' : weeks.join('·') + '주차';
-    $('summary').textContent = '외움 ' + done + ' / ' + total + '개' + (weeks.length ? ' · ' + label + ' ' + own.filter(item => item.state === '외움').length + ' / ' + own.length + '개' : $('week').value === 'pick' ? ' · 들을 주차를 골라 주세요' : ' · 남은 ' + (total - done) + '개');
-    $('bar').style.width = total ? (done / total * 100) + '%' : '0';
+    showSummary('외움 ' + done + ' / ' + total + '개' + (weeks.length ? ' · ' + label + ' ' + own.filter(item => item.state === '외움').length + ' / ' + own.length + '개' : $('week').value === 'pick' ? ' · 들을 주차를 골라 주세요' : ' · 남은 ' + (total - done) + '개'));
+    showProgress(done, total);
   }
   function row(item) {
     const node = document.createElement('div'); node.className = 'row' + (deck().talk ? ' ' + item.speaker.toLowerCase() : item.state === '외움' ? ' done' : ''); node.dataset.no = item.no;
@@ -853,6 +910,7 @@
   $('pauseLen').addEventListener('change', orderChanged);
   ['chunk', 'chunkTimes'].forEach(id => $(id).addEventListener('change', () => { $('chunkTimesLabel').hidden = chunkSize() <= 1; renderPattern(); orderChanged(); showNow(); }));
   $('settingsToggle').addEventListener('click', () => setSettingsOpen($('controls').hidden));
+  $('openSettings').addEventListener('click', () => { userScrolledAt = Date.now() + 15000; setSettingsOpen(true); $('settingsToggle').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   if (store('sentenceSettingsOpen') === '0') setSettingsOpen(false);
   $('patternBox').addEventListener('click', event => {
     const box = event.target.closest('.editor'), button = event.target.closest('button');
@@ -913,7 +971,7 @@
     const token = ++loadToken;
     Object.assign(state, { items: [], queue: [], index: -1, current: null, plays: {} }); state.revealed.clear();
     try { prefs = JSON.parse(store(prefKey()) || '{}'); } catch (error) { prefs = {}; }
-    document.title = $('title').textContent = deck().title;
+    document.title = $('title').textContent = deck().title; document.body.dataset.theme = deckId;
     document.querySelectorAll('[data-deck]').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.deck === deckId)));
     $('tabs').hidden = Object.keys(DECKS).length < 2;
     $('mode').replaceChildren(...deck().modes.map(([value, label]) => new Option(label, value)));
