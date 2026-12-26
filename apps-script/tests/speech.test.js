@@ -127,8 +127,7 @@ test('saves accent, voice and rate and restores them on next open', async () => 
   await page.selectOption('#speechRate', '0.75');
   const voice = (await page.$$eval('#speechVoice option', l => l.map(o => o.value)))[2];
   await page.selectOption('#speechVoice', voice);
-  await page.waitForTimeout(100);
-  const saved = (await log(page)).saved.at(-1);
+  let saved; for (let i = 0; i < 40 && (!saved || saved.audio.voice !== voice); i++) { await page.waitForTimeout(50); saved = (await log(page)).saved.at(-1); }
   assert.strictEqual(saved.audio.rate, '0.75');
   assert.strictEqual(saved.audio.voice, voice);
   assert.strictEqual(saved.audio.accent, 'en-US');

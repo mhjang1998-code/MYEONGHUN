@@ -57,6 +57,10 @@
     .row .ex { font-size:13px; color:#4b6165; margin-top:4px; } .masked { color:#9aaaa8 !important; font-weight:400 !important; }
     .row.current { background:#edf8f2; } .row.done .en,.row.done .ko { color:#7d8f8d; text-decoration:line-through; text-decoration-color:#b9c7c4; }
     .mark { min-width:64px; font-size:13px; } .mark[aria-pressed="true"] { background:#176f65; color:#fff; border-color:#176f65; }
+    .list.talk { border-top:0; display:grid; gap:8px; } .list.talk h3 { margin:14px 0 2px; font-size:14px; color:#176f65; }
+    .list.talk .row { display:flex; border:0; padding:0; background:transparent; } .list.talk .row.b { justify-content:flex-end; } .list.talk .no,.list.talk .mark { display:none; }
+    .list.talk .text { max-width:84%; padding:10px 14px; border:1px solid #d7e0dd; border-radius:4px 16px 16px 16px; background:#fff; } .list.talk .b .text { border-radius:16px 4px 16px 16px; background:#e8f3ef; border-color:#cfe3dc; }
+    .list.talk .row.current .text { border-color:#176f65; box-shadow:0 0 0 2px #176f65; }
     .player { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid #cad7d3; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(25,38,43,.08); }
     .player .inner { max-width:720px; margin:auto; display:grid; gap:6px; }
     .now-main { font-size:19px; font-weight:700; overflow-wrap:anywhere; cursor:pointer; } #nowNo { cursor:pointer; } .now-sub { font-size:16px; color:#176f65; min-height:22px; overflow-wrap:anywhere; text-align:left; border:0; background:transparent; padding:0; min-height:24px; }
@@ -64,6 +68,8 @@
     .buttons { display:grid; grid-template-columns:1fr 1fr 1.4fr 1fr; gap:8px; margin-top:4px; }
     .buttons .play { background:#176f65; color:#fff; border-color:#176f65; font-weight:700; }
     .buttons .mark-now[aria-pressed="true"] { background:#176f65; color:#fff; border-color:#176f65; }
+    .buttons.three { grid-template-columns:1fr 1fr 2fr; } .buttons.three .mark-now { display:none; }
+    .wide { grid-column:1/-1; } .save { display:grid; gap:8px; } .save button,.save a { display:block; width:100%; min-height:44px; padding:10px 12px; border-radius:8px; text-align:center; font-size:15px; font-weight:600; } .save .go { background:#176f65; color:#fff; border:1px solid #176f65; text-decoration:none; } .hint { margin:0; font-size:12px; color:#607277; }
     .setup { display:grid; gap:12px; margin:30px 0; } .setup button { background:#176f65; color:#fff; border-color:#176f65; }
     @media (min-width:600px) { .group .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   </style>
@@ -71,13 +77,13 @@
 <body>
 <main class="app">
   <header><div><h1 id="title">반복 듣기</h1><div class="meta" id="summary">불러오는 중</div></div><a href="words.html">단어장으로</a></header>
-  <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
+  <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="talk">대화문</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
   <div class="progress" aria-hidden="true"><div id="bar"></div></div>
   <button type="button" id="settingsToggle" class="settings-toggle" aria-expanded="true" aria-controls="controls"><span class="gear" aria-hidden="true">⚙</span><span class="sum" id="settingsSummary">듣기 설정</span><span class="chev" aria-hidden="true"></span></button>
   <div class="controls" id="controls">
     <section class="group" aria-labelledby="whatHead"><h2 id="whatHead">무엇을 들을까</h2><div class="grid">
-      <label>들을 문장<select id="filter"><option value="left">못 외운 것만</option><option value="all">전체</option></select></label>
-      <label id="groupLabel" hidden>Day<select id="group"></select></label>
+      <label id="filterLabel">들을 문장<select id="filter"><option value="left">못 외운 것만</option><option value="all">전체</option></select></label>
+      <label id="groupLabel" hidden><span id="groupName">Day</span><select id="group"></select></label>
       <label id="weekLabel">주차<select id="week"><option value="auto">이번 주 (자동)</option><option value="all">전체 (주차 없이)</option></select></label>
       <label id="startLabel">시작일<input id="startDate" type="date"></label>
       <label id="rangeLabel">구간<span class="range"><input id="from" type="number" min="1" inputmode="numeric" aria-label="시작 번호"> ~ <input id="to" type="number" min="1" inputmode="numeric" aria-label="끝 번호"></span></label>
@@ -104,8 +110,18 @@
         <div class="chips"><button id="patternReset" type="button">처음 순서로 되돌리기</button></div>
       </div>
       <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
-      <label>순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
+      <label id="orderLabel">순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
       <label>속도<select id="rate"><option value="0.8">0.8배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
+    </div></section>
+    <section class="group" aria-labelledby="musicHead"><h2 id="musicHead">배경 음악</h2><div class="grid">
+      <label>음악<select id="music"><option value="none">없음</option><option value="swing">재즈 · 카페 스윙</option><option value="bossa">재즈 · 보사노바</option><option value="night">재즈 · 늦은 밤</option><option value="all">재즈 세 곡 이어서</option><option value="own">내 노래</option></select></label>
+      <label id="musicLevelLabel" hidden>음악 크기<select id="musicLevel"><option value="0.12">작게</option><option value="0.25" selected>보통</option><option value="0.45">크게</option></select></label>
+      <label id="ownLabel" class="wide" hidden><span id="ownName">내 폰에 있는 노래 파일 고르기</span><input id="ownSong" type="file" accept="audio/*,.mp3,.m4a,.wav"></label>
+    </div></section>
+    <section class="group" aria-labelledby="saveHead"><h2 id="saveHead">MP3로 저장</h2><div class="save">
+      <p class="hint" id="saveHint">지금 고른 내용 · 재생 방식 · 음악 그대로 파일 하나로 만듭니다.</p>
+      <button type="button" id="makeMp3">MP3 만들기</button>
+      <a id="saveMp3" class="go" hidden>파일 저장</a>
     </div></section>
     <section class="group" aria-labelledby="viewHead"><h2 id="viewHead">화면</h2><div class="grid">
       <label class="toggle"><input id="hide" type="checkbox"><span id="hideLabel">영어 가리기</span></label>
@@ -120,7 +136,7 @@
     <div class="now-main" id="nowMain"></div>
     <button type="button" class="now-sub" id="nowSub"></button>
     <div class="now-ex" id="nowEx"></div>
-    <div class="buttons">
+    <div class="buttons" id="buttons">
       <button type="button" id="prev" aria-label="이전">⏮</button>
       <button type="button" id="next" aria-label="다음">⏭</button>
       <button type="button" id="play" class="play">▶ 재생</button>
@@ -137,10 +153,29 @@
   const DECKS = {
     s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full', ['a', 'b']], ['enko', '영어 2번 → 한국어', 'full', ['b', 'a']], ['en', '영어만', 'tail', ['b']], ['ko', '한국어만', 'head', ['a']], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] },
+    // talk: conversations made only of week 1's sentences, in the same recording (see SCENES). "roleA": A's lines are left
+    // for the learner: the Korean as a hint, time to say it (s), then the answer.
+    talk: { title: '1주차 대화문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', talk: true, data: 's300', music: 'swing', modes: [['talk', '대화만 듣기', 'full', ['b1']], ['slow', '천천히 듣기', 'full', ['b2']], ['enko', '영어 → 한국어', 'full', ['b1', 'a']], ['koen', '한국어 → 영어', 'full', ['a', 'b1']], ['shadow', '듣고 따라 말하기', 'full', ['b1', 'p']], ['roleA', 'A 역할은 내가 말하기', 'full', ['b1'], 'A'], ['roleB', 'B 역할은 내가 말하기', 'full', ['b1'], 'B'], ['custom', '내 순서 (직접 만들기)', 'full']],
+      tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['b1', 'a', 'b1'], repeat: ['b1'] },
     // perGroup: one clip bundle per Day, downloaded when that Day is chosen; several Days can be studied together.
     toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] }
   };
+  // Who says which sentence (its number in 300문장). Only numbers here: the text stays in the private sheet.
+  const SCENES = [
+    ['1. 친구 기다리기', 'A18 A15 B7 B25 A20 B37 A35 A26 B39 A26 B38 A11 A29 B34 A13 B2'],
+    ['2. 집에 놀러 온 친구', 'A41 B43 A36 B10 A14 A27 B12 A22 B30 A13 A31 B47 A31 B44 A11 A6'],
+    ['3. 옷 가게에서', 'A20 B33 A11 B1 B22 A43 B24 A45 B50 B37 A35 A31 B44 B38 A6'],
+    ['4. 늦은 밤 수다', 'A4 B35 A5 B11 A9 B16 A22 B40 A39 B40 A48 B24 B3 A39 B3 B21 A46 B23'],
+    ['5. 처음 만난 자리', 'A42 A27 B12 A36 B22 A35 A8 B26 B19 A13 A49 B24 A20 B28 A31 B32 B17 A23 A6']
+  ];
+  function talkItems(items) {
+    const byNo = new Map(items.map(item => [item.no, item])); let no = 0;
+    return SCENES.flatMap(([title, lines]) => lines.split(' ').map(line => {
+      const from = byNo.get(Number(line.slice(1))); no++;
+      return from ? { ...from, no, src: from.no, speaker: line[0], group: title } : null;
+    }).filter(Boolean));
+  }
   const $ = id => document.getElementById(id);
   const store = (name, value) => { try { if (value === undefined) return localStorage.getItem(name) || ''; localStorage.setItem(name, value); } catch (error) {} return ''; };
   const apiUrl = () => store('studyApiUrl') || (window.STUDY_CONFIG && STUDY_CONFIG.apiUrl) || '';
@@ -214,6 +249,17 @@
     }
     return best ? [samples.subarray(0, (best[0] + 3) * frame), samples.subarray((best[1] - 3) * frame)] : null;
   }
+  async function decode(bytes) {
+    if (!decoder) {   // older Safari only makes decoders at 44.1 kHz and up; the samples are thinned to RATE below
+      const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      try { decoder = new Decoder(1, 1, RATE); } catch (error) { decoder = new Decoder(1, 1, 44100); }
+    }
+    const buffer = await new Promise((resolve, reject) => { const made = decoder.decodeAudioData(bytes, resolve, reject); if (made && made.catch) made.catch(reject); });
+    const step = buffer.sampleRate / RATE, left = buffer.getChannelData(0), right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
+    const samples = new Int16Array(Math.floor(left.length / step));
+    for (let i = 0; i < samples.length; i++) { const at = Math.floor(i * step); samples[i] = Math.max(-1, Math.min(1, (left[at] + right[at]) / 2)) * 32767; }
+    return samples;
+  }
   async function clipPcm(no, part) {
     const key = no + part; if (pcm.has(key)) return pcm.get(key);
     if (part === 'b1' || part === 'b2') {
@@ -225,19 +271,43 @@
     const from = part === 'k' ? clip.k : clip; if (!from) return null;
     const [offset, length] = part === 'b' ? from.entry.slice(2, 4) : from.entry.slice(0, 2);
     let samples = null;
-    try {
-      if (!decoder) {   // older Safari only makes decoders at 44.1 kHz and up; the samples are thinned to RATE below
-        const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        try { decoder = new Decoder(1, 1, RATE); } catch (error) { decoder = new Decoder(1, 1, 44100); }
-      }
-      const bytes = await from.blob.slice(offset, offset + length).arrayBuffer();
-      const buffer = await new Promise((resolve, reject) => { const made = decoder.decodeAudioData(bytes, resolve, reject); if (made && made.catch) made.catch(reject); });
-      const step = buffer.sampleRate / RATE, data = buffer.getChannelData(0);
-      samples = new Int16Array(Math.floor(data.length / step));
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.max(-1, Math.min(1, data[Math.floor(i * step)])) * 32767;
-    } catch (error) {}
+    try { samples = await decode(await from.blob.slice(offset, offset + length).arrayBuffer()); } catch (error) {}
     if (pcm.size > 500) pcm.clear();
     pcm.set(key, samples); return samples;
+  }
+  // Background music is mixed into the program itself: a second player would be stopped by iOS with the screen off.
+  const songs = new Map();
+  const loudness = samples => { let sum = 0, n = 0; for (let i = 0; i < samples.length; i += 3) { const v = samples[i]; if (v > 400 || v < -400) { sum += v * v; n++; } } return n > 200 ? Math.sqrt(sum / n) : 0; };
+  async function song() {
+    const name = $('music').value; if (name === 'none') return null;
+    if (songs.has(name)) return songs.get(name);
+    try {
+      let parts;
+      if (name === 'own') { const saved = await stored('music:own'); if (!saved) return null; parts = [await decode(await saved.blob.arrayBuffer())]; }
+      else {
+        parts = [];
+        for (const one of name === 'all' ? ['swing', 'bossa', 'night'] : [name]) {
+          const response = await fetch('music/' + one + '.mp3'); if (!response.ok) throw new Error('music');
+          parts.push(await decode(await response.arrayBuffer()));
+        }
+      }
+      const data = new Int16Array(parts.reduce((sum, part) => sum + part.length, 0)); let at = 0;
+      parts.forEach(part => { data.set(part, at); at += part.length; });
+      if (!data.length) return null;
+      const made = { data, level: loudness(data) || 1 }; songs.clear(); songs.set(name, made); return made;
+    } catch (error) { notice(name === 'own' ? '이 노래 파일은 열 수 없습니다. 다른 파일을 골라 주세요.' : '배경 음악을 받지 못해 음성만 재생합니다.', true); return null; }
+  }
+  // Adds the music under the voice from sample `at` of the song on; its volume follows how loud the voice is.
+  let voiceLevel = 0;
+  function mix(voice, music, at) {
+    if (!voiceLevel) voiceLevel = loudness(voice);
+    const gain = Number($('musicLevel').value) * (voiceLevel || 3000) / music.level, data = music.data, n = data.length; let m = at % n;
+    for (let i = 0; i < voice.length; i++) { const v = voice[i] + data[m] * gain; voice[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; if (++m === n) m = 0; }
+    return m;
+  }
+  function join(chunks) {
+    const all = new Int16Array(chunks.reduce((sum, c) => sum + c.length, 0)); let at = 0;
+    chunks.forEach(c => { all.set(c, at); at += c.length; }); return all;
   }
   const modeNow = () => deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
   // The user's own order of tracks for each sentence ("내 순서"), kept per deck: one for the first time a chunk is
@@ -246,7 +316,7 @@
   const trackName = part => (deck().tracks.find(t => t[0] === part) || [part, part])[1];
   const trackNo = part => deck().tracks.findIndex(t => t[0] === part) + 1;
   const repeating = () => $('mode').value === 'custom' && chunkTimes() > 1;
-  const partsOf = (round = 0) => $('mode').value !== 'custom' ? modeNow()[3] : round > 0 && repeating() ? orders.repeat : orders.first;
+  const partsOf = (round = 0, item) => $('mode').value !== 'custom' ? (modeNow()[4] && item && item.speaker === modeNow()[4] ? ['a', 's', 'b1'] : modeNow()[3]) : round > 0 && repeating() ? orders.repeat : orders.first;
   const allParts = () => $('mode').value !== 'custom' ? modeNow()[3] : repeating() ? [...orders.first, ...orders.repeat] : orders.first;
   function renderPattern() {
     $('patternBox').hidden = $('mode').value !== 'custom';
@@ -280,14 +350,30 @@
   // The place after a played sentence, found again in a queue that may have been rebuilt since.
   function cursorAfter(seg, queue) {
     const i = seg.nextItem ? queue.indexOf(seg.nextItem) : -1;
-    return i >= 0 ? { i, r: seg.next.r } : { i: Math.max(0, queue.indexOf(seg.item) + 1), r: 0 };
+    const m = program ? program.m0 + Math.round(seg.end * RATE) : 0;   // the music goes on from where it was
+    return i >= 0 ? { i, r: seg.next.r, m } : { i: Math.max(0, queue.indexOf(seg.item) + 1), r: 0, m };
   }
   // Length of the "따라 말할 시간" silence: a multiple of the clip before it, or a fixed number of seconds.
   function pauseSamples(last) {
     const value = $('pauseLen').value || '1';
     return value[0] === 's' ? Math.round(RATE * Number(value.slice(1))) : Math.round(last * (Number(value) || 1));
   }
+  // The sound of one sentence, part by part with a short gap after each; null when it was called off.
+  async function voiceOf(item, round, current) {
+    const no = item.src || item.no, out = []; let last = RATE * 2;
+    for (const part of partsOf(round, item)) {
+      // p: silence to say it after the recording; s: silence to say one's own line, as long as its slow reading
+      let samples;
+      if (part === 'p') samples = new Int16Array(pauseSamples(last));
+      else if (part === 's') { const slow = await clipPcm(no, 'b2'); samples = new Int16Array(slow ? slow.length : last); }
+      else samples = await clipPcm(no, part);
+      if (!current()) return null;
+      if (samples && samples.length) { out.push(samples, quiet); if (part !== 'p' && part !== 's') last = samples.length; }
+    }
+    return out;
+  }
   async function buildProgram(queue, from, current) {
+    const music = await song(); if (!current()) return null;
     const segs = [], chunks = []; let t = 0, added = 0;
     queue = queue.slice(); const cursor = { i: from.i, r: from.r || 0 };
     while (t < programSeconds() && segs.length < 600) {
@@ -295,15 +381,14 @@
       const item = queue[cursor.i], round = cursor.r, start = t;
       step(cursor, queue.length);
       if (segs.length && !wanted(item)) continue;
-      let last = RATE * 2;
-      for (const part of partsOf(round)) {
-        // "따라 말할 시간": silence as long as the clip just played, to say it after the recording
-        const samples = part === 'p' ? new Int16Array(pauseSamples(last)) : await clipPcm(item.no, part); if (!current()) return null;
-        if (samples && samples.length) { chunks.push(samples, quiet); t += samples.length / RATE + GAP; if (part !== 'p') last = samples.length; }
-      }
+      const voice = await voiceOf(item, round, current); if (!voice) return null;
+      voice.forEach(samples => { chunks.push(samples); t += samples.length / RATE; });
       if (t > start) { segs.push({ item, start, end: t, round, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
     }
-    return segs.length ? { url: URL.createObjectURL(wav(chunks)), segs, queue, cursor: { ...cursor } } : null;
+    if (!segs.length) return null;
+    const m0 = from.m || 0;
+    if (music) { const all = join(chunks); cursor.m = mix(all, music, m0); chunks.splice(0, chunks.length, all); }
+    return { url: URL.createObjectURL(wav(chunks)), segs, queue, cursor: { ...cursor }, m0 };
   }
   function prepareNext() {
     const mine = upcoming = { ready: null, done: false };
@@ -375,6 +460,43 @@
     if (mine && mine.ready) { begin(mine.ready); return; }
     if (mine) mine.promise.then(made => { if (upcoming !== mine) return; if (made) begin(made); else finished(); });
   }
+  // MP3 of everything chosen, once through, with the same parts and music. It is made on the device: the recording is private.
+  let saving = null, savedUrl = '';
+  function lame() {
+    if (window.lamejs) return Promise.resolve();
+    return new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = 'vendor/lame.min.js'; tag.onload = resolve; tag.onerror = () => reject(new Error('MP3 변환기를 받지 못했습니다. 인터넷 연결을 확인해 주세요.')); document.head.append(tag); });
+  }
+  function clearSaved() { $('saveMp3').hidden = true; $('saveMp3').onclick = null; if (savedUrl) { URL.revokeObjectURL(savedUrl); savedUrl = ''; } }
+  async function makeMp3() {
+    if (saving) { saving = null; return; }   // the button says 취소 while it runs
+    if (!clips) { notice('음성을 먼저 받아야 합니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    const queue = freshQueue(); if (!queue.length || !partsOf().length) { notice('저장할 문장이 없습니다. 고른 내용을 확인해 주세요.', true); return; }
+    const mine = saving = {}, token = loadToken, current = () => saving === mine && token === loadToken, button = $('makeMp3'); clearSaved();
+    // The settings are locked while it runs, so the whole file is made one way.
+    const locked = [...document.querySelectorAll('#controls select, #controls input, #controls button')].filter(node => node !== button && !node.disabled); locked.forEach(node => { node.disabled = true; });
+    try {
+      button.textContent = '준비 중 · 취소'; await lame(); const music = await song();
+      const encoder = new lamejs.Mp3Encoder(1, RATE, 64), out = [], cursor = { i: 0, r: 0 }, total = queue.length * chunkTimes(); let m = 0, done = 0, length = 0;
+      while (cursor.i < queue.length) {
+        const item = queue[cursor.i], round = cursor.r; step(cursor, queue.length);
+        const voice = await voiceOf(item, round, current); if (!voice) return;
+        const all = join(voice); if (music && all.length) m = mix(all, music, m);
+        for (let i = 0; i < all.length; i += 11520) { const bytes = encoder.encodeBuffer(all.subarray(i, i + 11520)); if (bytes.length) out.push(new Uint8Array(bytes)); }
+        length += all.length; button.textContent = Math.round(++done / total * 100) + '% · 취소';
+        await new Promise(resolve => setTimeout(resolve)); if (!current()) return;
+      }
+      const tail = encoder.flush(); if (tail.length) out.push(new Uint8Array(tail));
+      if (!length) throw new Error('이 재생 방식에는 음성이 없습니다.');
+      const day = todayKey().slice(5).replace('-', ''), name = (deck().title + ($('group').value && $('group').value !== 'pick' ? ' ' + $('group').value : '') + ' ' + day + '.mp3').replace(/[\\/:*?"<>|]/g, '');
+      const file = new File(out, name, { type: 'audio/mpeg' }), link = $('saveMp3'), seconds = Math.round(length / RATE);
+      savedUrl = URL.createObjectURL(file); link.href = savedUrl; link.download = name; link.hidden = false;
+      link.textContent = '파일 저장 (' + Math.floor(seconds / 60) + '분 ' + seconds % 60 + '초 · ' + (file.size / 1e6).toFixed(1) + 'MB)';
+      // iPhone: the share sheet offers "파일에 저장"; it opens only from a tap, so saving is a second button.
+      if (navigator.canShare && navigator.canShare({ files: [file] })) link.onclick = event => { event.preventDefault(); navigator.share({ files: [file] }).catch(error => { if (error.name !== 'AbortError') notice('저장 창을 열지 못했습니다. 다시 눌러 주세요.', true); }); };
+      notice('MP3가 준비됐습니다. 「파일 저장」을 누르세요.');
+    } catch (error) { notice(error.message || 'MP3를 만들지 못했습니다.', true); }
+    finally { locked.forEach(node => { node.disabled = false; }); if (saving === mine) saving = null; button.textContent = 'MP3 만들기'; renderPattern(); }
+  }
   // A stalled player is nudged, then reloaded at the same place, instead of staying silent while it says "playing".
   let movedAt = Date.now(), movedTime = -1, strikes = 0;
   setInterval(() => {
@@ -395,20 +517,22 @@
   const audio = $('audio');
   // One line that says what is being played, shown on the folded settings button.
   function settingsSummary() {
-    const bits = [$('filter').selectedOptions[0] ? $('filter').selectedOptions[0].text : ''];
-    if (deck().perGroup) { const days = activeDays(); bits.push(!days.length ? 'Day 고르기' : days.length === 1 ? days[0] : 'Day ' + days.map(d => d.replace(/\D+/, '')).join('·')); }
+    const bits = [deck().talk || !$('filter').selectedOptions[0] ? '' : $('filter').selectedOptions[0].text];
+    if (deck().talk) bits.push($('group').value || '모든 장면');
+    else if (deck().perGroup) { const days = activeDays(); bits.push(!days.length ? 'Day 고르기' : days.length === 1 ? days[0] : 'Day ' + days.map(d => d.replace(/\D+/, '')).join('·')); }
     else { const w = $('week').value; bits.push(w === 'all' ? ($('from').value && $('to').value ? $('from').value + '–' + $('to').value + '번' : '전체') : w === 'pick' ? (picked.size ? [...picked].sort((x, y) => x - y).join('·') + '주차' : '주차 고르기') : w === 'auto' ? '이번 주' : w + '주차'); }
     bits.push($('mode').value === 'custom' ? orders.first.map(trackNo).join('→') + (repeating() ? ' / 다시 ' + (orders.repeat.map(trackNo).join('→') || '없음') : '') : ($('mode').selectedOptions[0] || {}).text || '');
     if (chunkSize() > 1) bits.push(chunkSize() + '문장씩 ' + chunkTimes() + '번');
     if ($('order').value === 'shuffle') bits.push('섞기');
     if ($('rate').value !== '1') bits.push($('rate').value + '배');
+    if ($('music').value !== 'none') bits.push('♪ ' + $('music').selectedOptions[0].text.replace('재즈 · ', ''));
     $('settingsSummary').textContent = bits.filter(Boolean).join(' · ');
   }
   function setSettingsOpen(open) {
     $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
     store('sentenceSettingsOpen', open ? '1' : '0');
   }
-  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, music: $('music').value, musicLevel: $('musicLevel').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -427,7 +551,7 @@
   // The weeks being studied: this week, one chosen week, or any mix picked by hand (1주차 + 4주차 ...).
   const picked = new Set();
   function activeWeeks() {
-    if (deck().perGroup) return [];
+    if (deck().perGroup || deck().talk) return [];
     const value = $('week').value;
     return value === 'all' ? [] : value === 'auto' ? [autoWeek()] : value === 'pick' ? [...picked].sort((a, b) => a - b) : [Number(value)];
   }
@@ -443,7 +567,7 @@
   const pickedDays = new Set();
   const activeDays = () => $('group').value === 'pick' ? [...pickedDays].sort() : [$('group').value];
   function audioSources() {
-    if (!deck().perGroup) return [{ key: deckId === 's300' ? 'sentences300' : 'deck:' + deckId, info: deckAudio }];
+    if (!deck().perGroup) return [{ key: 'sentences300', info: deckAudio }];
     // The Korean readings of Day N are stored as their own bundle under "Day 1NN" and fetched only when a mode uses them.
     const days = activeDays(), main = days.map(day => ({ key: 'deck:' + deckId + ':' + day, info: (groupAudio || {})[day], label: day + ' ' }));
     const korean = needsKorean() ? days.map(day => ({ key: 'deck:' + deckId + ':ko:' + day, info: (groupAudio || {})['Day ' + (100 + parseInt(day.replace(/\D+/g, ''), 10))], label: day + ' 한국어 ', korean: day })) : [];
@@ -452,15 +576,16 @@
   function weekControls() {
     const value = $('week').value, auto = value === 'auto' ? autoWeek() : 0;
     $('dayPick').hidden = !deck().perGroup || $('group').value !== 'pick';
-    $('weekLabel').hidden = !!deck().perGroup;
-    $('weekPick').hidden = !!deck().perGroup || value !== 'pick';
-    if (deck().perGroup) { $('rangeLabel').hidden = $('startLabel').hidden = $('reviewLabel').hidden = true; return; }
+    const weekless = !!(deck().perGroup || deck().talk);
+    $('weekLabel').hidden = weekless; $('weekPick').hidden = weekless || value !== 'pick';
+    if (weekless) { $('rangeLabel').hidden = $('startLabel').hidden = $('reviewLabel').hidden = true; return; }
     $('rangeLabel').hidden = value !== 'all'; $('startLabel').hidden = value !== 'auto'; $('reviewLabel').hidden = value === 'all' || value === 'pick';
     $('week').options[0].textContent = '이번 주 (자동' + (auto && weekCount() ? ' · ' + auto + '주차' : '') + ')';
   }
   function inRange(item) {
     if (deck().perGroup) return activeDays().includes(item.group);
     const group = $('group').value; if (group && item.group !== group) return false;
+    if (deck().talk) return true;
     const weeks = activeWeeks(), own = weekOf(item.no);
     if ($('week').value === 'pick' && !deck().perGroup) return weeks.includes(own);
     if (!weeks.length) { const from = Number($('from').value) || 1, to = Number($('to').value) || Infinity; return item.no >= from && item.no <= to; }
@@ -489,9 +614,9 @@
   // A sentence starts sounding: count it, show it, and name it on the lock screen.
   function announce(item, seg) {
     state.current = item; state.index = state.queue.indexOf(item); state.round = seg ? seg.round : 0;
-    state.plays[item.no] = (state.plays[item.no] || 0) + 1;
+    state.plays[item.src || item.no] = (state.plays[item.src || item.no] || 0) + 1;
     showNow(); savePrefs();
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: item.no + '. ' + item[deck().main], artist: $('hide').checked ? deck().title : item[deck().sub], album: deck().title });
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: (item.speaker || item.no) + '. ' + item[deck().main], artist: $('hide').checked ? deck().title : item[deck().sub], album: deck().title });
   }
   // Next item; memorized ones drop out because the queue is rebuilt at every boundary and every pass.
   function next(step = 1) {
@@ -560,7 +685,7 @@
   const subText = item => masked(item) ? (deck().sub === 'en' ? '영어 보기 (눌러서 확인)' : '뜻 보기 (눌러서 확인)') : item[deck().sub];
   function showNow() {
     const item = state.current; $('player').hidden = !state.items.length;
-    $('nowNo').textContent = item ? item.no + '번' + (activeWeeks().length ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + (clips && chunkTimes() > 1 ? ' · ' + ((state.round || 0) + 1) + '/' + chunkTimes() + '회째' : '') + ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개' : '재생할 항목을 고르거나 ▶를 누르세요';
+    $('nowNo').textContent = item ? item.no + '번' + (activeWeeks().length ? ' · ' + weekOf(item.no) + '주차' : '') + (item.group ? ' · ' + item.group : '') + (clips && chunkTimes() > 1 ? ' · ' + ((state.round || 0) + 1) + '/' + chunkTimes() + '회째' : '') + (deck().talk ? ' · ' + item.speaker : ' · ' + (item.state === '외움' ? '외움' : '못 외움') + ' · 남은 ' + state.items.filter(wanted).length + '개') : '재생할 항목을 고르거나 ▶를 누르세요';
     $('nowMain').textContent = item ? item[deck().main] : '';
     $('nowSub').textContent = item ? subText(item) : ''; $('nowSub').classList.toggle('masked', !!item && masked(item));
     $('nowEx').textContent = item && item.example ? item.example + (masked(item) ? '' : '  ' + item.exampleKo) : '';
@@ -571,6 +696,10 @@
     if (item && item.no !== shownNo) { shownNo = item.no; scrollToCurrent(false); }
   }
   function summary() {
+    if (deck().talk) {
+      const scenes = new Set(state.items.map(item => item.group)).size;
+      $('summary').textContent = '1주차 문장으로 만든 대화 ' + scenes + '편 · ' + state.items.length + '줄'; $('bar').style.width = '0'; return;
+    }
     const done = state.items.filter(item => item.state === '외움').length, total = state.items.length;
     if (deck().perGroup) {
       const days = activeDays(), own = state.items.filter(item => days.includes(item.group)), ownDone = own.filter(item => item.state === '외움').length;
@@ -584,19 +713,26 @@
     $('bar').style.width = total ? (done / total * 100) + '%' : '0';
   }
   function row(item) {
-    const node = document.createElement('div'); node.className = 'row' + (item.state === '외움' ? ' done' : ''); node.dataset.no = item.no;
+    const node = document.createElement('div'); node.className = 'row' + (deck().talk ? ' ' + item.speaker.toLowerCase() : item.state === '외움' ? ' done' : ''); node.dataset.no = item.no;
     const no = document.createElement('span'); no.className = 'no'; no.textContent = item.no;
     const text = document.createElement('button'); text.type = 'button'; text.className = 'text'; text.setAttribute('aria-label', item.no + '번부터 재생');
     const line = (cls, value, hide) => { const el = document.createElement('div'); el.className = cls + (hide ? ' masked' : ''); el.textContent = value; return el; };
     const hide = masked(item), mainCls = deck().main === 'en' ? 'en' : 'ko', subCls = deck().sub === 'en' ? 'en' : 'ko';
-    text.append(line(mainCls, item[deck().main]), line(subCls, hide ? (deck().sub === 'en' ? '영어 가림' : '뜻 가림') : item[deck().sub], hide));
+    text.append(line(mainCls, (item.speaker ? item.speaker + '. ' : '') + item[deck().main]), line(subCls, hide ? (deck().sub === 'en' ? '영어 가림' : '뜻 가림') : item[deck().sub], hide));
     if (item.example) text.append(line('ex', item.example + (hide ? '' : ' · ' + item.exampleKo)));
     text.addEventListener('click', () => { buildQueue(); if (!state.queue.includes(item)) state.queue.unshift(item); state.index = state.queue.indexOf(item); play(item); });
     const mark = document.createElement('button'); mark.type = 'button'; mark.className = 'mark'; mark.setAttribute('aria-pressed', String(item.state === '외움')); mark.textContent = item.state === '외움' ? '✓ 외움' : '외움';
     mark.addEventListener('click', () => toggle(item));
     node.append(no, text, mark); return node;
   }
-  function render() { $('list').replaceChildren(...state.items.filter(inRange).map(row)); summary(); showNow(); }
+  function render() {
+    const items = state.items.filter(inRange), nodes = []; let scene = '';
+    items.forEach(item => {
+      if (deck().talk && item.group !== scene) { scene = item.group; const head = document.createElement('h3'); head.textContent = scene; nodes.push(head); }
+      nodes.push(row(item));
+    });
+    $('list').classList.toggle('talk', !!deck().talk); $('list').replaceChildren(...nodes); summary(); showNow();
+  }
   function refreshRow(item) { const old = document.querySelector('[data-no="' + item.no + '"]'); if (old) old.replaceWith(row(item)); summary(); showNow(); }
   async function toggle(item) {
     const before = item.state, after = before === '외움' ? '못외움' : '외움', id = deckId;
@@ -605,7 +741,7 @@
     catch (error) { item.state = before; refreshRow(item); notice('저장하지 못했습니다: ' + error.message, true); }
   }
   async function flushPlays() {
-    const counts = state.plays, id = deckId; if (!Object.keys(counts).length) return;
+    const counts = state.plays, id = deck().data || deckId; if (!Object.keys(counts).length) return;
     state.plays = {};
     try { await api('sentenceDeckPlays', [counts, id]); } catch (error) {}
   }
@@ -651,6 +787,20 @@
     else if (list.length < 12) list.push(button.dataset.part);
     orderChanged();
   });
+  function musicControls() {
+    const own = $('music').value === 'own'; $('musicLevelLabel').hidden = $('music').value === 'none'; $('ownLabel').hidden = !own;
+    if (own) stored('music:own').then(saved => { $('ownName').textContent = saved ? '지금 노래: ' + saved.name + ' (다른 파일로 바꾸기)' : '내 폰에 있는 노래 파일 고르기'; }).catch(() => {});
+  }
+  ['music', 'musicLevel'].forEach(id => $(id).addEventListener('change', () => { musicControls(); savePrefs(); retune(); }));
+  $('ownSong').addEventListener('change', async () => {
+    const file = $('ownSong').files[0]; if (!file) return;
+    notice('노래 여는 중…');
+    try { await decode(await file.arrayBuffer()); } catch (error) { notice('이 노래 파일은 열 수 없습니다. mp3나 m4a 파일을 골라 주세요.', true); return; }
+    try { await keep('music:own', { name: file.name, blob: file }); } catch (error) {}
+    songs.delete('own'); musicControls(); notice('「' + file.name + '」을 배경 음악으로 씁니다. 이 기기에만 저장됩니다.'); retune();
+  });
+  $('makeMp3').addEventListener('click', makeMp3);
+  ['change', 'click'].forEach(type => $('controls').addEventListener(type, event => { if (!saving && !event.target.closest('.save')) clearSaved(); }));   // the file no longer matches
   $('rate').addEventListener('change', () => { audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; savePrefs(); });
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
@@ -678,17 +828,22 @@
     $('hideLabel').textContent = deck().hideLabel;
     const valid = list => Array.isArray(list) && list.every(part => deck().tracks.some(t => t[0] === part)) ? list.slice(0, 12) : null;
     orders.first = valid(prefs.pattern) || deck().pattern.slice(); orders.repeat = valid(prefs.patternRepeat) || deck().repeat.slice();
-    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    Object.entries({ filter: 'left', order: 'seq', rate: '1', chunk: '1', chunkTimes: '2', pauseLen: '1', music: deck().music || 'none', musicLevel: '0.25' }).forEach(([id, value]) => { $(id).value = value; });
+    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen', 'music', 'musicLevel'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    // A conversation keeps its lines and their order.
+    if (deck().talk) { $('filter').value = 'all'; $('order').value = 'seq'; }
+    $('filterLabel').hidden = $('orderLabel').hidden = !!deck().talk; $('groupName').textContent = deck().talk ? '장면' : 'Day'; $('buttons').classList.toggle('three', !!deck().talk);
+    saving = null; clearSaved(); voiceLevel = 0; musicControls();
     renderPattern(); $('chunkTimesLabel').hidden = chunkSize() <= 1; settingsSummary();
     $('from').value = prefs.from || ''; $('to').value = prefs.to || ''; $('hide').checked = !!prefs.hide;
     $('startDate').value = prefs.startDate || todayKey(); $('review').checked = prefs.review !== false;
     $('list').replaceChildren(); $('summary').textContent = '불러오는 중'; notice(''); $('player').hidden = true;
     if (!apiUrl() || !store('studyApiKey')) { setup(); return; }
     // The list saved from the last visit is shown at once; the sheet is then read in the background.
-    const cacheKey = 'sentenceDeckData:' + deckId; let cached = null;
+    const source = deck().data || deckId, cacheKey = 'sentenceDeckData:' + source; let cached = null;
     try { cached = JSON.parse(store(cacheKey) || 'null'); } catch (error) {}
     const failed = error => { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else if (!cached) notice(error.message, true); };
-    const fresh = api('sentenceDeckLoad', [deckId]).then(data => { store(cacheKey, JSON.stringify(data)); return data; });
+    const fresh = api('sentenceDeckLoad', [source]).then(data => { store(cacheKey, JSON.stringify(data)); return data; });
     try {
       if (!cached) { await applyDeck(await fresh, token); return; }
       fresh.then(data => {
@@ -696,7 +851,7 @@
         const same = JSON.stringify(data.audio) === JSON.stringify(cached.audio) && data.items.length === cached.items.length;
         if (!same && audio.paused) { applyDeck(data, token).catch(failed); return; }
         const byNo = new Map(data.items.map(item => [item.no, item]));
-        state.items.forEach(item => { const now = byNo.get(item.no); if (now) Object.assign(item, { ko: now.ko, en: now.en, state: now.state, memorized: now.memorized, example: now.example, exampleKo: now.exampleKo }); });
+        state.items.forEach(item => { const now = byNo.get(item.src || item.no); if (now) Object.assign(item, { ko: now.ko, en: now.en, state: now.state, memorized: now.memorized, example: now.example, exampleKo: now.exampleKo }); });
         buildQueueKeeping(); render(); showNow();
       }).catch(failed);
       await applyDeck(cached, token);
@@ -704,10 +859,10 @@
   }
   async function applyDeck(data, token) {
     if (token !== loadToken) return;
-    state.items = data.items.slice().sort((a, b) => a.no - b.no);
+    state.items = data.items.slice().sort((a, b) => a.no - b.no); if (deck().talk) state.items = talkItems(state.items);
     const groups = [...new Set(state.items.map(item => item.group).filter(Boolean))];
     $('groupLabel').hidden = !groups.length;
-    $('group').replaceChildren(...(deck().perGroup ? [new Option('여러 Day 골라서 듣기', 'pick')] : [new Option('전체', '')]), ...groups.map(g => new Option(g + (deck().perGroup && !(data.audio.groups || {})[g] ? ' (준비 중)' : ''), g)));
+    $('group').replaceChildren(...(deck().perGroup ? [new Option('여러 Day 골라서 듣기', 'pick')] : [new Option(deck().talk ? '모든 장면 이어서' : '전체', '')]), ...groups.map(g => new Option(g + (deck().perGroup && !(data.audio.groups || {})[g] ? ' (준비 중)' : ''), g)));
     $('group').value = groups.includes(prefs.group) || (deck().perGroup && prefs.group === 'pick') ? prefs.group : deck().perGroup ? (groups[0] || '') : '';
     groupAudio = data.audio.groups || null; deckAudio = data.audio;
     pickedDays.clear(); if (deck().perGroup) (prefs.days || []).forEach(day => { if (groups.includes(day)) pickedDays.add(day); });
