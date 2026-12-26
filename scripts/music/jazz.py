@@ -145,7 +145,54 @@ def night():
     return song.render('night', {0: 4, 1: 32, 2: 0}, {0: (96, 56, 60), 1: (100, 64, 25), 2: (80, 76, 75), 9: (64, 64, 35)}, len(bars) * 4)
 
 
+def lofi():
+    song = Song(74, 11, True)
+    a = ['Dm', 'G7', 'Cmaj', 'Am', 'Dm', 'G7', 'Em', 'Am']
+    b = ['Fmaj', 'Em', 'Dm', 'Cmaj', 'Fmaj', 'Em', 'Dm', 'G7']
+    bars = (a + b) * 2 + a + ['Dm', 'G7', 'Cmaj', 'Cmaj']
+    for bar, name in enumerate(bars):
+        root, _ = chord(name); low = root + 36 if root >= 4 else root + 48
+        song.add(1, low, bar * 4, 1.6, 80); song.add(1, low, bar * 4 + 2.5, 1.0, 68)
+        song.comp(0, name, bar * 4, [(0, 1.4), (1.5, 0.5), (2.5, 1.3)] if bar % 2 else [(0, 2.2), (2.5, 1.3)], 50)
+        for beat in (0, 2.5): song.add(9, 36, bar * 4 + beat, 0.1, 62)
+        for beat in (1, 3): song.add(9, 37, bar * 4 + beat, 0.1, 54)
+        for half in range(8): song.add(9, 42, bar * 4 + half / 2, 0.1, 36 if half % 2 == 0 else 24)
+    song.melody(2, bars[4:-2], 4, 54, 0.42, 65, 82)
+    return song.render('lofi', {0: 4, 1: 33, 2: 11}, {0: (98, 54, 50), 1: (100, 64, 15), 2: (66, 76, 75), 9: (72, 64, 25)}, len(bars) * 4)
+
+
+def blues():
+    song = Song(66, 17, True)
+    bars = ['F7', 'Bb7', 'F7', 'F7', 'Bb7', 'Bb7', 'F7', 'D7', 'Gm', 'C7', 'F7', 'C7'] * 3 + ['Gm', 'C7', 'F6', 'F6']
+    song.walk(bars)
+    for bar, name in enumerate(bars):
+        song.comp(0, name, bar * 4, [(0, 0.9), (1.5, 0.5), (2.5, 1.2)] if bar % 2 == 0 else [(0.5, 1.2), (3, 0.8)], 50)
+        for beat, v in ((0, 52), (1, 60), (1.5, 40), (2, 52), (3, 60), (3.5, 40)): song.add(9, 51, bar * 4 + beat, 0.2, v)
+        for beat in (1, 3): song.add(9, 44, bar * 4 + beat, 0.1, 50)
+    song.melody(2, bars[4:-2], 4, 60, 0.55, 62, 80)
+    return song.render('blues', {0: 0, 1: 32, 2: 26}, {0: (84, 50, 45), 1: (100, 64, 20), 2: (84, 78, 60), 9: (62, 64, 30)}, len(bars) * 4)
+
+
+def waltz():
+    song = Song(96, 29, True)
+    a = ['Gmaj', 'Em', 'Am', 'D7', 'Bm', 'E7', 'Am', 'D7']
+    b = ['Cmaj', 'Cmaj', 'Bm', 'E7', 'Am', 'D7', 'G6', 'G6']
+    bars = (a + b) * 4 + ['Am', 'D7', 'G6', 'G6']; note = 74
+    for bar, name in enumerate(bars):
+        root, kind = chord(name); low = root + 36 if root >= 4 else root + 48; start = bar * 3
+        song.add(1, low, start, 2.6, 82)
+        song.comp(0, name, start, [(1, 0.7), (2, 0.6)] if bar % 2 == 0 else [(1, 1.6)], 50)
+        for beat, v in ((0, 56), (1, 44), (2, 48)): song.add(9, 51, start + beat, 0.2, v)
+        song.add(9, 44, start + 1, 0.1, 44)
+        if 8 <= bar < len(bars) - 2 and bar % 4 != 3:   # a singing line of long notes
+            for beat, length in song.rnd.choice([[(0, 2.4)], [(0, 1.4), (1.5, 1.2)], [(0, 0.9), (1, 1.7)]]):
+                choices = [n for n in range(66, 85) if (n - root) % 12 in SCALES[kind] and 0 < abs(n - note) <= 5]
+                if choices: note = song.rnd.choice(choices)
+                song.add(2, note, start + beat, length, 60)
+    return song.render('waltz', {0: 0, 1: 32, 2: 73}, {0: (90, 50, 50), 1: (100, 64, 20), 2: (72, 78, 75), 9: (58, 64, 30)}, len(bars) * 3)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     with ThreadPoolExecutor(3) as pool:
-        for line in pool.map(lambda make: make(), (swing, bossa, night)): print(line)
+        for line in pool.map(lambda make: make(), (swing, bossa, night, lofi, blues, waltz)): print(line)

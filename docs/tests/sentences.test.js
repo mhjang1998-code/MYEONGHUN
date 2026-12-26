@@ -553,66 +553,116 @@ test('my own order: the pause can be a multiple of the clip before it or a fixed
   await context.close();
 });
 
-// Conversations use sentences 1-50. Clips: Korean 0.5s, English fast 0.5s + pause + slow 0.7s.
-const WEEK1 = Array.from({ length: 50 }, (_, i) => ({ ...ITEMS[1], no: i + 1, ko: '한국어 ' + (i + 1), en: 'English ' + (i + 1), state: '못외움' }));
+// Conversations use every sentence. Clips: Korean 0.5s, English fast 0.5s + pause + slow 0.7s.
+const EVERY = Array.from({ length: 298 }, (_, i) => ({ ...ITEMS[1], no: i + 1, ko: '한국어 ' + (i + 1), en: 'English ' + (i + 1), state: '못외움' }));
+const plain = async page => {   // the recording as it is, no music and no extra pauses
+  await page.selectOption('#pace', 'normal'); await page.selectOption('#split', '0'); await page.selectOption('#gap', '0');
+  for (const on of await page.$$('#music button[aria-pressed="true"]')) await on.evaluate(n => n.click());
+};
 async function openTalk(options = {}) {
-  const made = await open(null, { bundle: true, readings: true, items: WEEK1, ...options });
+  const made = await open(null, { bundle: true, readings: true, items: EVERY, ...options });
   await made.page.click('[data-deck="talk"]');
-  await made.page.waitForFunction(() => document.getElementById('title').textContent === '1주차 대화문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  await made.page.waitForFunction(() => document.getElementById('title').textContent === '대화문' && /준비 완료/.test(document.getElementById('notice').textContent));
   return made;
 }
 const programEnd = async page => {
   await page.waitForFunction(() => { const a = document.getElementById('audio'); return (window.mediaLog.srcs || []).length >= 2 && a._end > 0; });
   return page.evaluate(() => document.getElementById('audio')._end);
 };
+const near = (value, wanted, slack, text) => assert.ok(Math.abs(value - wanted) < slack, text + ': ' + value + ', not ' + wanted);
 
-test('conversations: scenes of A and B lines from week 1, in the recording that is already on the phone, line by line', async () => {
+test('conversations: six weeks of scenes, each from its own week, in the recording that is already on the phone', async () => {
   const { page, calls, context } = await openTalk();
-  assert.strictEqual((await page.$$('#list h3')).length, 5);
-  assert.strictEqual((await page.$$('#list .row')).length, 84);
+  assert.strictEqual(await page.inputValue('#group'), 'w1');
+  assert.strictEqual((await page.$$('#list h3')).length, 5); assert.strictEqual((await page.$$('#list .row')).length, 84);
   assert.match(await page.textContent('#list .row .text'), /A\. English 18한국어 18/);
+  assert.strictEqual((await page.$$('#group optgroup')).length, 6);
+  const strays = await page.evaluate(() => state.items.filter(item => Math.ceil(item.src / 50) !== item.week).length);
+  assert.strictEqual(strays, 0); assert.strictEqual(await page.evaluate(() => new Set(state.items.map(item => item.src)).size), 298, 'every sentence is used');
   assert.deepStrictEqual(calls.filter(c => c.fn === 'sentenceDeckLoad').map(c => c.args[0]).filter((x, i, all) => all.indexOf(x) === i), ['s300']);
   assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart').length, 2, 'the 300문장 audio is not downloaded again');
-  for (const id of ['#weekLabel', '#filterLabel', '#orderLabel', '#startLabel', '#rangeLabel']) assert.ok(await page.$eval(id, n => n.hidden), id);
-  await page.selectOption('#music', 'none');
-  await page.selectOption('#group', { index: 2 });
+  for (const id of ['#weekLabel', '#filterLabel', '#orderLabel', '#startLabel', '#rangeLabel', '#rateLabel']) assert.ok(await page.$eval(id, n => n.hidden), id);
+  await plain(page);
+  await page.selectOption('#group', 'w3');
+  assert.match(await page.textContent('#summary'), /3주차 · 대화 5편/);
+  await page.selectOption('#group', { index: 3 });   // 모든 주차, 1주차 전체, scene 1, scene 2
   assert.strictEqual((await page.$$('#list .row')).length, 16);
   await page.click('#play');
   const order = await playedOrder(page, 700);
   assert.deepStrictEqual(order.slice(0, 5), [17, 18, 19, 20, 21], order.join(','));
-  // back to the 300 sentences: its own settings are untouched
-  await page.click('[data-deck="s300"]');
+  await page.$eval('[data-deck="s300"]', n => n.click());   // (the list is scrolling) back to the 300 sentences: its own settings are untouched
   await page.waitForFunction(() => document.getElementById('title').textContent === '300문장');
-  assert.ok(!(await page.$eval('#filterLabel', n => n.hidden)));
-  assert.strictEqual(await page.inputValue('#filter'), 'left'); assert.strictEqual(await page.inputValue('#music'), 'none');
+  assert.ok(!(await page.$eval('#filterLabel', n => n.hidden))); assert.ok(!(await page.$eval('#rateLabel', n => n.hidden)));
+  assert.strictEqual(await page.inputValue('#filter'), 'left'); assert.strictEqual(await page.inputValue('#gap'), '0');
+  assert.strictEqual((await page.$$('#music button[aria-pressed="true"]')).length, 0);
   await context.close();
 });
 
 test('conversations: "A 역할은 내가 말하기" leaves A a hint, time to speak and the answer', async () => {
   const { page, context } = await openTalk();
-  await page.selectOption('#music', 'none'); await page.selectOption('#mode', 'roleA');
+  await plain(page); await page.selectOption('#mode', 'roleA');
   await page.evaluate(() => { window.PROGRAM_SECONDS = 0.1; window.mediaLog.srcs = []; });
   await page.click('#play');
-  let length = await programEnd(page);   // A: Korean 0.75 + silence (slow 0.76 + 0.25) + fast 0.81
-  assert.ok(Math.abs(length - (0.75 + 1.01 + 0.81)) < 0.15, 'my line: ' + length);
+  near(await programEnd(page), 0.75 + 1.16 + 0.81, 0.15, 'my line');   // Korean, silence 1.2 x the slow reading, the answer
   await page.click('#play');
   await page.evaluate(() => { window.mediaLog.srcs = []; });
   await page.$eval('[data-no="3"] .text', n => n.click());
-  length = await programEnd(page);
-  assert.ok(Math.abs(length - 0.81) < 0.15, 'the other one just speaks: ' + length);
+  near(await programEnd(page), 0.81, 0.15, 'the other one just speaks');
   await context.close();
 });
 
-test('background music is mixed into the program under the voice and goes on where it was', async () => {
+test('conversations start slow, with a pause after each line; the pace and the pause can be chosen', async () => {
   const { page, context } = await openTalk();
-  assert.strictEqual(await page.inputValue('#music'), 'swing', 'conversations start with music');
-  const heard = await page.evaluate(async () => {
-    const music = await song(), voice = new Int16Array(RATE * 2), end = mix(voice, music, 1000);
-    document.getElementById('musicLevel').value = '0.45'; const more = new Int16Array(RATE * 2); mix(more, music, 1000);
-    const wrap = mix(new Int16Array(music.data.length + 5), music, 0);
-    return { seconds: music.data.length / RATE, end, quiet: Math.max(...voice), louder: Math.max(...more), wrap };
+  assert.deepStrictEqual(await page.evaluate(() => ['pace', 'split', 'gap'].map(id => document.getElementById(id).value)), ['slow', '2', '0.6']);
+  const seconds = (pace, gap) => page.evaluate(async ([pace, gap]) => {
+    document.getElementById('pace').value = pace; document.getElementById('gap').value = gap;
+    return (await voiceOf(state.items[0], 0, () => true)).reduce((sum, part) => sum + part.length, 0) / RATE;
+  }, [pace, gap]);
+  const normal = await seconds('normal', '0'), slow = await seconds('slow', '0'), xslow = await seconds('xslow', '0'), easy = await seconds('easy', '0');
+  assert.ok(easy > normal + 0.1 && slow > normal + 0.1 && xslow > slow + 0.1, [normal, easy, slow, xslow].join(' '));
+  near(await seconds('normal', '1.5') - normal, 1.5, 0.01, 'the pause');
+  await context.close();
+});
+
+test('reshape: another tempo keeps the pitch, another pitch keeps the length', async () => {
+  const { page, context } = await openTalk();
+  const made = await page.evaluate(() => {
+    const tone = new Int16Array(RATE * 2).map((_, i) => Math.sin(i * 200 * 2 * Math.PI / RATE) * 9000);
+    const read = (tempo, semitones) => { const out = reshape(tone, tempo, semitones), mid = out.subarray(4000, out.length - 6000); let up = 0; for (let i = 1; i < mid.length; i++) if (mid[i - 1] < 0 && mid[i] >= 0) up++; return { seconds: out.length / RATE, hz: up / (mid.length / RATE), level: loudness(mid) / loudness(tone) }; };
+    return { slow: read(0.75, 0), high: read(1, 2), low: read(1, -2), both: read(0.8, 3.5) };
   });
-  assert.ok(heard.seconds > 100); assert.strictEqual(heard.end, 1000 + 44100); assert.strictEqual(heard.wrap, 5);
+  near(made.slow.seconds, 2.667, 0.03, 'slower'); near(made.slow.hz, 200, 4, 'same pitch');
+  near(made.high.seconds, 2, 0.03, 'as long'); near(made.high.hz, 224.5, 4, 'A is higher'); near(made.low.hz, 178.2, 4, 'B is lower');
+  near(made.both.seconds, 2.5, 0.03, 'both'); near(made.both.hz, 244.8, 5, 'both');
+  Object.values(made).forEach(one => near(one.level, 1, 0.12, 'as loud'));
+  await context.close();
+});
+
+test('speed: 300문장 is slowed in the program itself, and a change is heard from the next sentence', async () => {
+  const { page, context } = await open(null, { bundle: true, items: EVERY.slice(0, 40) });
+  const one = () => page.evaluate(async () => (await voiceOf(state.items[0], 0, () => true)).reduce((sum, part) => sum + part.length, 0) / RATE);
+  const before = await one(); await page.click('#play'); await waitNow(page, 2);
+  const programsBefore = await programs(page); await page.selectOption('#rate', '0.6');
+  near(await one() - before, 0.667, 0.05, 'two clips of 0.5s at 0.6');
+  await page.waitForFunction(n => (window.mediaLog.srcs || []).filter((v, i, all) => all.indexOf(v) === i).length - 1 > n, programsBefore);
+  assert.strictEqual(await page.evaluate(() => audio.playbackRate), 1);
+  await context.close();
+});
+
+test('background music: several songs follow each other under the voice and go on where they were', async () => {
+  const { page, context } = await openTalk();
+  assert.deepStrictEqual(await page.$$eval('#music button[aria-pressed="true"]', l => l.map(n => n.dataset.music)), ['night']);
+  assert.strictEqual((await page.$$('#music button')).length, 6);
+  await page.click('[data-music="lofi"]');
+  assert.match(await page.textContent('#settingsSummary'), /♪ 2곡/);
+  const heard = await page.evaluate(async () => {
+    const music = await song(), [first, second] = music.parts.map(part => part.data.length), voice = new Int16Array(RATE * 2), end = mix(voice, music, 1000);
+    document.getElementById('musicLevel').value = '0.45'; const more = new Int16Array(RATE * 2); mix(more, music, 1000);
+    const over = new Int16Array(20000), after = mix(over, music, first - 5);
+    return { parts: music.parts.length, all: music.length === first + second, seconds: music.length / RATE, end, quiet: Math.max(...voice), louder: Math.max(...more), after: after - first, wrap: mix(new Int16Array(10), music, music.length - 5), second: Math.max(...over.subarray(5)) };
+  });
+  assert.ok(heard.parts === 2 && heard.all && heard.seconds > 200, JSON.stringify(heard));
+  assert.strictEqual(heard.end, 1000 + 44100); assert.strictEqual(heard.after, 19995); assert.strictEqual(heard.wrap, 5); assert.ok(heard.second > 0);
   assert.ok(heard.quiet > 50 && heard.louder > heard.quiet * 1.5, JSON.stringify(heard));
   await page.evaluate(() => { window.PROGRAM_SECONDS = 3; });
   await page.click('#play');
@@ -622,33 +672,43 @@ test('background music is mixed into the program under the voice and goes on whe
   await context.close();
 });
 
+test('settings saved before this version still open: one word of music, no pace', async () => {
+  const { page, context } = await open(null, { bundle: true, items: EVERY.slice(0, 6), prefs: { music: 'all', rate: '0.8' } });
+  assert.deepStrictEqual(await page.$$eval('#music button[aria-pressed="true"]', l => l.map(n => n.dataset.music).sort()), ['bossa', 'night', 'swing']);
+  assert.strictEqual(await page.inputValue('#rate'), '0.8');
+  await context.close();
+});
+
 test('MP3: the chosen scene becomes one real MP3 file, with music, made on the phone', async () => {
   const { page, context } = await openTalk();
-  await page.selectOption('#group', { index: 1 });
+  await plain(page); await page.click('[data-music="blues"]');
+  await page.selectOption('#group', { index: 2 });
   await page.click('#makeMp3');
   await page.waitForSelector('#saveMp3:not([hidden])');
   assert.match(await page.textContent('#saveMp3'), /파일 저장 \(0분 1[234]초/);   // 16 lines of 0.81s
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveMp3')]);
-  assert.match(await page.getAttribute('#saveMp3', 'download'), /^1주차 대화문 1\. 친구 기다리기 \d{4}\.mp3$/);
+  assert.match(await page.getAttribute('#saveMp3', 'download'), /^대화문 1주차 1\. 친구 기다리기 \d{4}\.mp3$/);
   const file = path.join(os.tmpdir(), 'talk-' + process.pid + '.mp3'); await download.saveAs(file);
   const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate,channels:format=duration', '-of', 'json', file]));
-  assert.strictEqual(info.streams[0].codec_name, 'mp3'); assert.ok(Math.abs(info.format.duration - 13) < 1, info.format.duration);
+  assert.strictEqual(info.streams[0].codec_name, 'mp3'); near(Number(info.format.duration), 13, 1, 'length');
   assert.ok(!(await page.$eval('#mode', n => n.disabled)), 'settings are free again');
-  await page.selectOption('#mode', 'slow');
+  await page.selectOption('#pace', 'slow');
   assert.ok(await page.$eval('#saveMp3', n => n.hidden), 'a file that no longer matches is taken away');
   await context.close();
 });
 
-test('MP3: 300문장 can be saved too, and a song of one\'s own can play behind it', async () => {
-  const { page, context } = await open(null, { bundle: true, items: WEEK1.slice(0, 6) });
-  await page.selectOption('#music', 'own');
-  await page.setInputFiles('#ownSong', { name: 'my song.wav', mimeType: 'audio/wav', buffer: twoReadings() });
-  await page.waitForFunction(() => /my song.wav/.test(document.getElementById('ownName').textContent));
-  await page.setInputFiles('#ownSong', { name: 'notes.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not music') });
-  await page.waitForFunction(() => /열 수 없습니다/.test(document.getElementById('notice').textContent));
-  assert.match(await page.textContent('#ownName'), /my song.wav/);
+test('MP3: 300문장 can be saved too, and songs of one\'s own can play behind it', async () => {
+  const { page, context } = await open(null, { bundle: true, items: EVERY.slice(0, 6) });
+  const wavFile = name => ({ name, mimeType: 'audio/wav', buffer: twoReadings() });
+  await page.setInputFiles('#ownSong', [wavFile('my song.wav'), wavFile('other.wav'), { name: 'notes.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not music') }]);
+  await page.waitForFunction(() => /2곡을 넣었습니다.*notes.mp3/.test(document.getElementById('notice').textContent));
+  assert.deepStrictEqual(await page.$$eval('#music button[aria-pressed="true"]', l => l.map(n => n.textContent)), ['♪ my song', '♪ other']);
   await page.click('#makeMp3');
   await page.waitForSelector('#saveMp3:not([hidden])');
   assert.match(await page.textContent('#saveMp3'), /0분 9초/);   // 6 x (0.75 + 0.75)
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#music button[aria-pressed="true"]').length === 2);
+  await page.click('#ownClear');
+  await page.waitForFunction(() => document.querySelectorAll('#music button').length === 6);
   await context.close();
 });
