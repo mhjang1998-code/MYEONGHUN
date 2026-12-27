@@ -673,6 +673,38 @@ test('a new Korean recording replaces the saved one, also when the saved one is 
   await context.close();
 });
 
+test('the player at the bottom follows the sound when iOS sends no timeupdate', async () => {
+  const { page, context } = await open(null, { bundle: true });
+  await page.evaluate(() => window.addEventListener('timeupdate', event => event.stopImmediatePropagation(), true));
+  await page.click('[data-deck="toeic"]'); await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.click('#play'); await waitNow(page, 1001); await waitNow(page, 1002);
+  assert.match(await page.textContent('#nowMain'), /Sentence 1002/); assert.strictEqual(await page.getAttribute('.row.current', 'data-no'), '1002');
+  await context.close();
+});
+
+test('a far sentence silences the old one while its program is made, also when a setting is changed meanwhile', async () => {
+  const { page, context } = await open(null, { bundle: true, items: EVERY.slice(0, 80), prefs: { filter: 'all', week: 'all' } });
+  await page.evaluate(() => { window.PROGRAM_SECONDS = 5; }); await page.click('#play'); await waitNow(page, 2);
+  const heardWhile = await page.evaluate(async () => {
+    const real = clipPcm; let open; const gate = new Promise(ok => { open = ok; }); clipPcm = async (no, part) => { await gate; return real(no, part); };
+    document.querySelector('[data-no="60"] .text').click(); const quiet = audio.getAttribute('src') === quietUrl;
+    document.getElementById('gap').value = '1'; document.getElementById('gap').dispatchEvent(new Event('change')); await new Promise(ok => setTimeout(ok, 700)); open();
+    return [quiet, document.getElementById('nowNo').textContent];
+  });
+  assert.ok(heardWhile[0], 'silence'); assert.match(heardWhile[1], /^60번/);
+  await page.waitForFunction(() => onProgram() && program.segs[0].item.no === 60 && !audio.paused); assert.match(await page.textContent('#nowNo'), /^6[01]번/);
+  await context.close();
+});
+
+test('the button to the top shows on a long list and leaves it there', async () => {
+  const { page, context } = await open(null, { bundle: true, items: EVERY.slice(0, 80), prefs: { filter: 'all', week: 'all' } });
+  assert.ok(!(await page.isVisible('#toTop')));
+  await page.evaluate(() => scrollTo(0, 3000)); await page.waitForSelector('#toTop', { state: 'visible' });
+  await page.click('#toTop'); await page.waitForFunction(() => scrollY === 0); await page.waitForSelector('#toTop', { state: 'hidden' });
+  await page.click('#play'); await waitNow(page, 2); assert.strictEqual(await page.evaluate(() => scrollY), 0);
+  await context.close();
+});
+
 test('reshape: another tempo keeps the pitch', async () => {
   const { page, context } = await openTalk();
   const made = await page.evaluate(() => {

@@ -95,8 +95,11 @@
     .list.talk .text { max-width:84%; padding:11px 16px; border-radius:22px 22px 22px 6px; background:var(--card); box-shadow:var(--shade); transition:transform .25s,box-shadow .25s; } .list.talk .b .text { border-radius:22px 22px 6px 22px; background:var(--solid); color:#fff; } .list.talk .b .en { color:#fff; } .list.talk .b .masked { color:rgba(255,255,255,.85) !important; }
     .list.talk .row.current .text { box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent); }
     /* the player floats over the list as a sheet of glass */
-    .player { position:fixed; left:10px; right:10px; bottom:calc(8px + env(safe-area-inset-bottom)*.7); max-width:720px; margin:auto; padding:14px 16px 12px; border-radius:32px; background:var(--glass); -webkit-backdrop-filter:blur(28px) saturate(1.8); backdrop-filter:blur(28px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim),0 12px 40px rgba(0,0,0,.2); }
-    .player .inner { display:grid; gap:12px; } .now { display:flex; gap:14px; align-items:center; } .now .words { flex:1; min-width:0; }
+    .player { position:fixed; left:10px; right:10px; bottom:calc(8px + env(safe-area-inset-bottom)*.7); max-width:720px; margin:auto; padding:14px 16px 12px; border-radius:32px; box-shadow:0 12px 40px rgba(0,0,0,.2); }
+    .player::before { content:''; position:absolute; inset:0; border-radius:inherit; background:var(--glass); -webkit-backdrop-filter:blur(28px) saturate(1.8); backdrop-filter:blur(28px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim); }
+    .player .inner { position:relative; transform:translateZ(0); display:grid; gap:12px; }
+    .to-top { position:absolute; right:6px; top:-60px; display:grid; place-items:center; width:48px; height:48px; padding:0; border-radius:50%; background:var(--glass); -webkit-backdrop-filter:blur(20px) saturate(1.8); backdrop-filter:blur(20px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim),0 6px 20px rgba(0,0,0,.18); color:var(--accent); opacity:0; visibility:hidden; transform:translateY(10px); transition:opacity .2s,transform .2s,visibility .2s; }
+    .to-top.on { opacity:1; visibility:visible; transform:none; } .to-top svg { width:24px; height:24px; stroke-width:2.5; } .now { display:flex; gap:14px; align-items:center; } .now .words { flex:1; min-width:0; }
     .art { flex:none; display:flex; align-items:center; justify-content:center; gap:4px; width:58px; height:58px; background:linear-gradient(145deg,var(--from),var(--to)); border-radius:50%; } body[data-theme="talk"] .art { border-radius:20px 20px 20px 5px; } body[data-theme="toeic"] .art { border-radius:17px; }
     .art i { width:5px; height:26px; border-radius:3px; background:#fff; transform:scaleY(.2); } .playing .art i { animation:beat .9s ease-in-out infinite alternate; } .playing .art i:nth-child(2) { animation-duration:.65s; } .playing .art i:nth-child(3) { animation-duration:1.1s; } .playing .art i:nth-child(4) { animation-duration:.75s; }
     @keyframes beat { from { transform:scaleY(.25); } to { transform:scaleY(1); } }
@@ -181,6 +184,7 @@
   <div id="list" class="list"></div>
 </main>
 <section class="player" id="player" hidden>
+  <button type="button" id="toTop" class="to-top" aria-label="맨 위로"><svg class="glyph" viewBox="0 0 24 24"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg></button>
   <div class="inner">
     <div class="now">
       <div class="art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -522,7 +526,7 @@
     });
   }
   function begin(made) {
-    const old = program; program = made; seekGoal = null; nowSeg = made.segs[0];
+    const old = program; program = made; seekGoal = starting = null; nowSeg = made.segs[0];
     audio.loop = false; audio.src = made.url;
     audio.playbackRate = audio.defaultPlaybackRate = 1;   // the speed is in the program itself, so the music keeps its own
     audio.play().catch(() => notice('재생 버튼을 눌러 주세요.'));
@@ -531,14 +535,16 @@
   }
   function finished() { audio.pause(); state.current = null; showNow(); notice('🎉 이 구간을 모두 외웠어요! "전체"로 바꾸면 다시 들을 수 있습니다.'); }
   const onProgram = () => !!program && audio.getAttribute('src') === program.url;
+  let starting = null;   // the sentence a new program is being made for
   async function startAt(item) {
     if (!partsOf().length) { audio.pause(); notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; }
-    const mine = upcoming = { ready: null, done: false };
-    // The first play must start inside the tap itself (iOS), so a silent second plays while the program is made.
-    if (audio.paused) { audio.loop = true; audio.src = quietUrl; audio.play().catch(() => {}); }
+    const mine = upcoming = { ready: null, done: false }; starting = item;
+    // The first play must start inside the tap itself (iOS), so a silent second plays while the program is made. It also
+    // takes the place of what was playing: the old sentences must not go on under the new one's name.
+    if (audio.paused || onProgram()) { audio.loop = true; audio.src = quietUrl; audio.play().catch(() => {}); }
     const made = await buildProgram(state.queue, { i: Math.max(0, state.queue.indexOf(item)), r: 0 }, () => upcoming === mine, Math.min(programSeconds(), 120));   // a short one first, so that sound starts soon
     if (upcoming !== mine) { if (made) URL.revokeObjectURL(made.url); return; }
-    if (made) begin(made); else { audio.pause(); notice('이 문장의 음성을 찾지 못했습니다.', true); }
+    if (made) begin(made); else { starting = null; audio.pause(); notice('이 문장의 음성을 찾지 못했습니다.', true); }
   }
   // Moves to a sentence: inside the program that is playing when it is there, otherwise a new program from it.
   function goTo(item) {
@@ -551,7 +557,8 @@
   }
   // Settings changed while playing: finish this sentence, then continue with a program made for the new settings.
   function retune() {
-    if (!clips || !program) return;
+    if (!clips || (!program && !starting)) return;
+    if (starting && partsOf().length) { startAt(starting); return; }   // still being made: make it anew
     if (!partsOf().length) { audio.pause(); notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; }
     program.cursor = nowSeg && program.segs.includes(nowSeg) ? cursorAfter(nowSeg, state.queue) : { i: Math.max(0, state.index + 1), r: 0 };
     program.cut = true; program.queue = state.queue; prepareNext(); upcoming.after = state.current;
@@ -630,6 +637,10 @@
     if (!strikes++) audio.play().catch(() => {});
     else { const t = audio.currentTime; audio.src = program.url; audio.currentTime = t; audio.play().catch(() => {}); strikes = 0; }
   }, 2000);
+
+  // Back to the top of a long list; the list then stays there for a while instead of following the sentence.
+  window.addEventListener('scroll', () => $('toTop').classList.toggle('on', scrollY > 500), { passive: true });
+  $('toTop').addEventListener('click', () => { userScrolledAt = Date.now() + 15000; scrollTo({ top: 0, behavior: scrollY > 6000 ? 'auto' : 'smooth' }); });
 
   // The app always opens on the 300 sentences; the other tab is one tap away.
   let deckId = new URLSearchParams(location.search).get('deck') || 's300';
@@ -784,6 +795,11 @@
     }
     if (t >= end - 0.05) { buildQueueKeeping(); next(1); }
   });
+  // iOS can stop sending timeupdate after the screen was off while the sound goes on, so the place is also looked up
+  // four times a second and whenever the app is seen again.
+  function follow() { if (clips && !audio.paused && onProgram()) onProgramTime(); }
+  setInterval(follow, 250);
+  ['pageshow', 'focus'].forEach(type => window.addEventListener(type, follow));
   // Keep the list on the sentence being played, unless the user scrolled it in the last few seconds.
   let userScrolledAt = 0, shownNo = null;
   ['touchmove', 'wheel'].forEach(type => window.addEventListener(type, () => { userScrolledAt = Date.now(); }, { passive: true }));
@@ -792,7 +808,7 @@
     if (!row || document.visibilityState !== 'visible' || (!force && Date.now() - userScrolledAt < 5000)) return;
     row.scrollIntoView({ block: 'center', behavior: force ? 'auto' : 'smooth' });
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncToAudio(); scrollToCurrent(true); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { follow(); syncToAudio(); scrollToCurrent(true); } });
   audio.addEventListener('ended', () => {
     if (clips) { if (onProgram()) onProgramEnd(); return; }
     buildQueueKeeping(); next(1);
@@ -1077,7 +1093,7 @@
     clips = merged; pcm.clear(); koreanLoaded = needsKorean(); notice('새 음성을 받았습니다. 다음 문장부터 나옵니다.'); retune();
   }
   async function loadAudio(token) {
-    audio.pause(); audio.loop = false; audio.removeAttribute('src'); clips = null; pcm.clear(); upcoming = null; nowSeg = seekGoal = null;
+    audio.pause(); audio.loop = false; audio.removeAttribute('src'); clips = null; pcm.clear(); upcoming = null; nowSeg = seekGoal = starting = null;
     if (program) { URL.revokeObjectURL(program.url); program = null; }
     notice('음성 준비 중…');
     try {
