@@ -32,6 +32,16 @@ def lost(s, cut):
     return run(over), run(over[::-1])
 
 
+PROFILE = [35, 205, 246, 30, 54, 71, 95, 48]
+
+
+def shape(no, b, cut):
+    """The loudness (dB under the loud parts, 20 ms steps) at the start and around the cuts; | marks the cut."""
+    lv = levels(b); loud = np.percentile(lv, 95); n = len(lv) // 4; db = np.round(20 * np.log10(np.maximum(np.sqrt((lv[:n * 4].reshape(n, 4) ** 2).mean(axis=1)), 1) / loud)).astype(int)
+    c, d = cut[0] // (4 * SMALL), cut[1] // (4 * SMALL); t = lambda x: ' '.join(str(-v) for v in x)
+    print(f'{no} start: {t(db[:30])}\n{no} fast ends: {t(db[c - 12:c])} | {t(db[c:c + 14])}\n{no} slow begins: {t(db[d - 30:d])} | {t(db[d:d + 20])}', flush=True)
+
+
 def main():
     deck = api('sentenceDeckLoad', 's300'); index, body = bundle(deck['audio']['parts'])
     text = {it['no']: str(it['en']) for it in deck['items']}; rows = {}
@@ -45,6 +55,8 @@ def main():
     if '--ear' in sys.argv: listen(found, text)
     show = lambda label, nos: print(f'{label}: {len(nos)} {nos[:60]}', flush=True)
     for n in (35, 1, 2, 3): print('no', n, rows[n])
+    profile = {no: (b, cut) for no, row, b, cut in found}
+    for n in PROFILE: shape(n, *profile[n])
     print('longest lead_lost:', sorted(((r['lead_lost'], n) for n, r in rows.items()), reverse=True)[:25])
     print('longest tail_lost:', sorted(((r['tail_lost'], n) for n, r in rows.items()), reverse=True)[:25])
     print('softest starts (level, ms before the first loud sound):', sorted((r['start_level'], r['lead'], n) for n, r in rows.items() if r['lead'] <= 60)[-25:])
