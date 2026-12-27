@@ -68,6 +68,9 @@ def read(reader, text, seed):
     return best
 
 
+def between(spans, begin, end): return [(max(a, begin), min(b, end)) for a, b in spans if min(b, end) - max(a, begin) > 0.12]
+
+
 def day_bundle(day, rows, reader, listener, files):
     with tempfile.TemporaryDirectory() as folder:
         mp3, wav, clip = (os.path.join(folder, n) for n in ('a.mp3', 'a.wav', 'c.m4a'))
@@ -79,12 +82,15 @@ def day_bundle(day, rows, reader, listener, files):
         import soundfile as sf
         for n, it in enumerate(rows):
             before = rows[n - 1] if n else None; begin, end = it['start'], it['enStart']
-            if end - begin < 0.8 and before and end - before['end'] < 8: begin = max(before['end'] - 0.1, 0)   # the word stood apart from its sentence
-            parts = [(max(a, begin), min(b, end)) for a, b in spans if min(b, end) - max(a, begin) > 0.12]
-            head, meaning = it['example'], it['exampleKo']; text = spoken(meaning)
-            count, en, ko = listener.split(audio, parts, head, meaning) if parts else (0, 0.0, 0.0)
-            first = not before or before['example'] != head
-            if parts and (en < 0.6 if count else ko < 0.4): notes['doubt'].append((it['no'], len(parts), count, round(en, 2), round(ko, 2)))
+            head, meaning = it['example'], it['exampleKo']; text, first = spoken(meaning), not before or before['example'] != head
+            back = max(before['end'] - 0.1, 0) if before and end - before['end'] < 8 else begin
+            if end - begin < 0.8: begin = back   # the word stood apart from its sentence
+            parts = between(spans, begin, end); count, en, ko = listener.split(audio, parts, head, meaning) if parts else (0, 0.0, 0.0)
+            if first and not count and back < begin - 0.2:   # the word may lie before the entry
+                more = between(spans, back, end); again = listener.split(audio, more, head, meaning)
+                if again[0]: parts, (count, en, ko) = more, again
+            if not first and en < 0.6: count = 0   # a second meaning has no word before it; what sounded like one is the old Korean
+            if parts and (en < 0.6 or count == len(parts) if count else first): notes['doubt'].append((it['no'], len(parts), count, round(en, 2), round(ko, 2)))
             if first and not count: notes['noword'].append(it['no'])
             if text not in known: known[text] = read(reader, text, it['no'])
             score, voice, rate, tries = known[text]; notes['again'] += tries > 1

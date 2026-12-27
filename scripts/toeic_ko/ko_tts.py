@@ -70,7 +70,9 @@ class Reader:
         from faster_whisper import WhisperModel
         from qwen_tts import Qwen3TTSModel
         self.torch = torch; torch.set_num_threads(os.cpu_count() or 4)
-        self.voice = Qwen3TTSModel.from_pretrained(MODEL, device_map='cpu', dtype=torch.bfloat16)
+        cpu = open('/proc/cpuinfo').read(); fast = 'avx512_bf16' in cpu or 'amx_bf16' in cpu   # without these the short format is many times slower
+        print('processor:', re.search(r'model name\s*: (.*)', cpu)[1], '| short format:', fast, flush=True)
+        self.voice = Qwen3TTSModel.from_pretrained(MODEL, device_map='cpu', dtype=torch.bfloat16 if fast else torch.float32)
         self.ear = WhisperModel('large-v3-turbo', device='cpu', compute_type='int8')
 
     def match(self, samples, rate, text):
