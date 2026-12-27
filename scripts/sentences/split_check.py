@@ -57,7 +57,8 @@ def report(name, index, body):
     print(f'  not split, clip lengths s: {sorted(misses)[:40]}')
 
 
-s300 = api('sentenceDeckLoad', 's300')['audio']['parts']
-report('300문장', *bundle(s300))
-toeic = api('sentenceDeckLoad', 'toeic')['audio']['groups'].get('Day 01')
-if toeic: report('토익 Day 01', *bundle(toeic['parts']))
+if __name__ == '__main__':
+    s300 = api('sentenceDeckLoad', 's300')['audio']['parts']
+    report('300문장', *bundle(s300))
+    toeic = api('sentenceDeckLoad', 'toeic')['audio']['groups'].get('Day 01')
+    if toeic: report('토익 Day 01', *bundle(toeic['parts']))
