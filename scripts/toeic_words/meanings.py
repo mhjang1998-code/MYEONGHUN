@@ -46,13 +46,21 @@ class Listener:
         return best
 
 
+def match(reader, samples, rate, text):
+    """How well a reading is understood. A word this short needs silence around it, or the recognizer mishears it."""
+    size = int(len(samples) / rate * 16000); quiet = np.zeros(8000, np.float32)
+    heard = np.concatenate([quiet, np.interp(np.arange(size) * rate / 16000, np.arange(len(samples)), samples).astype(np.float32), quiet])
+    said = ' '.join(s.text for s in reader.ear.transcribe(heard, language='ko', beam_size=1, temperature=0, without_timestamps=True, condition_on_previous_text=False)[0])
+    return alike(letters(text), letters(said))
+
+
 def read(reader, text, seed):
     """The best of a few readings: (match, samples, rate, tries)."""
     best = None
     for attempt in range(TRIES):
         reader.torch.manual_seed(seed * 10 + attempt)
         made, rate = reader.voice.generate_custom_voice(text=text + '.', language='Korean', speaker=SPEAKER, max_new_tokens=40 + 6 * len(text))
-        samples = trimmed(np.asarray(made[0], np.float32), rate); score = reader.match(samples, rate, text)
+        samples = trimmed(np.asarray(made[0], np.float32), rate); score = match(reader, samples, rate, text)
         seconds, count = len(samples) / rate - 0.17, len(letters(text)) + 1.5 * text.count(',')
         if not 0.09 * count <= seconds <= 0.3 * count + 0.6: score -= 0.25   # a rush or a stall
         if best is None or score > best[0]: best = (score, samples, rate, attempt + 1)
