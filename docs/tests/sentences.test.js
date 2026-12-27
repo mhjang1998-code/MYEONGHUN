@@ -640,7 +640,7 @@ test('conversations: B has a voice of its own, A and the 300 sentences keep the 
   const seconds = (who, part, pace) => page.evaluate(async ([who, part, pace]) => { document.getElementById('pace').value = pace; return (await heard(state.items.find(item => item.speaker === who), part)).length / RATE; }, [who, part, pace]);
   near(await seconds('B', 'b1', 'slow'), 1.3, 0.08, 'B slowly'); near(await seconds('B', 'b1', 'normal'), 0.9, 0.08, 'B naturally'); near(await seconds('B', 'b1', 'xslow'), 1.625, 0.1, 'B very slowly');
   assert.ok(await page.evaluate(async () => { document.getElementById('pace').value = 'slow'; const a = state.items.find(item => item.speaker === 'A'), b = state.items.find(item => item.speaker === 'B'); return (await heard(a, 'b1')) === (await clipPcm(a.src, 'b2')) && (await heard(b, 'a')) === (await clipPcm(b.src, 'a')); }), 'A and the Korean are the recording');
-  assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart' && /^toeic-301/.test(c.args[0])).length, 2);
+  assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart' && /^toeic-301/.test(c.args[0])).length, 4);
   await page.$eval('[data-deck="s300"]', n => n.click()); await page.waitForFunction(() => document.getElementById('title').textContent === '300문장' && /준비 완료/.test(document.getElementById('notice').textContent));
   assert.ok(await page.evaluate(() => !Object.values(clips).some(clip => clip.m)), 'not in 300문장');
   await context.close();
