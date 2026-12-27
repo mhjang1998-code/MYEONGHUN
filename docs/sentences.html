@@ -204,7 +204,8 @@
   const DECKS = {
     s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full', ['a', 'b']], ['enko', '영어 2번 → 한국어', 'full', ['b', 'a']], ['en', '영어만', 'tail', ['b']], ['ko', '한국어만', 'head', ['a']], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] },
-    // talk: conversations made only of the 300 sentences, in the same recording (see SCENES); b1 stands for the reading that #pace chooses. "roleA": A's lines are left
+    // talk: conversations made only of the 300 sentences (see SCENES). A speaks in the recording, B in a second voice: a bundle of its own
+    // (scripts/talk_voice), each sentence naturally and slowly; without it B is the recording too. b1 stands for the reading that #pace chooses. "roleA": A's lines are left
     // for the learner: the Korean as a hint, time to say it (s), then the answer.
     talk: { title: '대화문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', talk: true, data: 's300', music: ['night'], gap: '0.6', modes: [['talk', '대화만 듣기', 'full', ['b1']], ['enko', '영어 → 한국어', 'full', ['b1', 'a']], ['koen', '한국어 → 영어', 'full', ['a', 'b1']], ['shadow', '듣고 따라 말하기', 'full', ['b1', 'p']], ['roleA', 'A 역할은 내가 말하기', 'full', ['b1'], 'A'], ['roleB', 'B 역할은 내가 말하기', 'full', ['b1'], 'B'], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['b1', 'a', 'b1'], repeat: ['b1'] },
@@ -347,8 +348,8 @@
       pcm.set(no + 'b1', halves[0]); pcm.set(no + 'b2', halves[1]); return pcm.get(key);
     }
     const clip = clips[no]; if (!clip) return null;
-    const from = part === 'k' ? clip.k : clip; if (!from) return null;
-    const [offset, length] = part === 'b' ? from.entry.slice(2, 4) : from.entry.slice(0, 2);
+    const from = part === 'k' ? clip.k : part[0] === 'm' ? clip.m : clip; if (!from) return null;   // m1, m2: B's voice, naturally and slowly
+    const [offset, length] = part === 'b' || part === 'm2' ? from.entry.slice(2, 4) : from.entry.slice(0, 2);
     let samples = null;
     try { samples = await decode(await from.blob.slice(offset, offset + length).arrayBuffer()); } catch (error) {}
     if (pcm.size > 500) pcm.clear();
@@ -420,7 +421,10 @@
       if (part === 'b1' && $('mode').value !== 'custom') use = reading;
       tempo = part[0] === 'b' ? speed : 1;
     }
-    const samples = await clipPcm(no, use); if (!samples || tempo === 1) return samples;
+    let samples = null;
+    if (deck().talk && item.speaker === 'B' && part[0] === 'b') { samples = await clipPcm(no, 'm' + use[1]); if (samples) use = 'm' + use[1]; }
+    if (!samples) samples = await clipPcm(no, use);
+    if (!samples || tempo === 1) return samples;
     const key = [no, use, tempo].join('|'); if (!pcm.has(key)) pcm.set(key, reshape(samples, tempo));
     return pcm.get(key);
   }
@@ -688,7 +692,7 @@
   const pickedDays = new Set();
   const activeDays = () => $('group').value === 'pick' ? [...pickedDays].sort() : [$('group').value];
   function audioSources() {
-    if (!deck().perGroup) return [{ key: 'sentences300', info: deckAudio }];
+    if (!deck().perGroup) return [{ key: 'sentences300', info: deckAudio }, ...(deck().voice ? [{ key: 'talkVoice', info: deck().voice, voice: true, label: 'B 목소리 ' }] : [])];
     // The Korean readings of Day N are stored as their own bundle under "Day 1NN" and fetched only when a mode uses them.
     const days = activeDays(), main = days.map(day => ({ key: 'deck:' + deckId + ':' + day, info: (groupAudio || {})[day], label: day + ' ' }));
     const korean = needsKorean() ? days.map(day => ({ key: 'deck:' + deckId + ':ko:' + day, info: (groupAudio || {})['Day ' + (100 + parseInt(day.replace(/\D+/g, ''), 10))], label: day + ' 한국어 ', korean: day })) : [];
@@ -1004,6 +1008,7 @@
         if (token !== loadToken) return;
         const same = JSON.stringify(data.audio) === JSON.stringify(cached.audio) && data.items.length === cached.items.length;
         if (!same && audio.paused) { applyDeck(data, token).catch(failed); return; }
+        if (!same) newClips(data, token).catch(() => {});
         const byNo = new Map(data.items.map(item => [item.no, item]));
         state.items.forEach(item => { const now = byNo.get(item.src || item.no); if (now) Object.assign(item, { ko: now.ko, en: now.en, state: now.state, memorized: now.memorized, example: now.example, exampleKo: now.exampleKo }); });
         buildQueueKeeping(); render(); showNow();
@@ -1044,6 +1049,33 @@
     await loadAudio(token);
   }
   let groupAudio = null, deckAudio = null;
+  // Reads the clip bundles: { merged: number -> clip }, or { url } for a recording that is not cut into clips.
+  async function gather(sources, token) {
+    let merged = null, noVoice = false, url = '';
+    for (const one of sources) {
+      let src;
+      try { src = await audioSource(one.info, one.key, sources.length > 1 ? one.label || '' : ''); }
+      catch (error) { if (!one.voice || error.auth) throw error; noVoice = true; continue; }   // the conversation goes on in one voice
+      if (token !== loadToken) return {};
+      if (typeof src === 'string') { url = src; break; }
+      const bundle = await readBundle(src);
+      if (!bundle) { url = URL.createObjectURL(src); break; }
+      merged = merged || {};
+      Object.keys(bundle.index).forEach(no => {
+        const clip = { blob: bundle.data, entry: bundle.index[no] };
+        if (!one.korean && !one.voice) merged[no] = clip;
+        else if (merged[no]) merged[no][one.voice ? 'm' : 'k'] = clip;
+      });
+    }
+    return { merged, noVoice, url };
+  }
+  // The recording was replaced while the saved one is already playing: the new one is heard from the next sentence on.
+  async function newClips(data, token) {
+    groupAudio = data.audio.groups || null; deckAudio = data.audio;
+    const { merged } = await gather(audioSources().filter(one => one.info && (one.info.parts || []).length), token);
+    if (token !== loadToken || !merged) return;
+    clips = merged; pcm.clear(); koreanLoaded = needsKorean(); notice('새 음성을 받았습니다. 다음 문장부터 나옵니다.'); retune();
+  }
   async function loadAudio(token) {
     audio.pause(); audio.loop = false; audio.removeAttribute('src'); clips = null; pcm.clear(); upcoming = null; nowSeg = seekGoal = null;
     if (program) { URL.revokeObjectURL(program.url); program = null; }
@@ -1053,22 +1085,10 @@
       const noKorean = every.filter(one => one.korean && !sources.includes(one)).map(one => one.korean);
       koreanLoaded = needsKorean();
       if (!sources.length) { notice(!deck().perGroup ? '음성 파일이 아직 연결되지 않았습니다.' : activeDays().length ? '이 Day의 음성은 아직 준비 중입니다.' : '들을 Day를 골라 주세요.', !deck().perGroup || activeDays().length > 0); return; }
-      let merged = null;
-      for (const one of sources) {
-        const src = await audioSource(one.info, one.key, sources.length > 1 ? one.label : '');
-        if (token !== loadToken) return;
-        if (typeof src === 'string') { audio.src = src; break; }
-        const bundle = await readBundle(src);
-        if (!bundle) { audio.src = URL.createObjectURL(src); break; }
-        merged = merged || {};
-        Object.keys(bundle.index).forEach(no => {
-          if (!one.korean) merged[no] = { blob: bundle.data, entry: bundle.index[no] };
-          else if (merged[no]) merged[no].k = { blob: bundle.data, entry: bundle.index[no] };
-        });
-      }
+      const { merged, noVoice, url } = await gather(sources, token);
       if (token !== loadToken) return;
-      clips = merged; if (clips) audio.removeAttribute('src');
-      notice('준비 완료 · ▶를 누르면 ' + ($('filter').value === 'left' ? '못 외운 것만' : '전체를') + ' 반복합니다. 화면을 꺼도 계속 재생됩니다.' + (noKorean.length ? ' · 한국어 음성이 아직 없는 Day: ' + noKorean.map(day => day.replace(/\D+/g, '')).join(', ') + ' (예문만 나옵니다)' : ''));
+      clips = merged; if (clips) audio.removeAttribute('src'); else if (url) audio.src = url;
+      notice('준비 완료 · ▶를 누르면 ' + ($('filter').value === 'left' ? '못 외운 것만' : '전체를') + ' 반복합니다. 화면을 꺼도 계속 재생됩니다.' + (noVoice ? ' · B 목소리를 받지 못해 원본 목소리로 재생합니다.' : '') + (noKorean.length ? ' · 한국어 음성이 아직 없는 Day: ' + noKorean.map(day => day.replace(/\D+/g, '')).join(', ') + ' (예문만 나옵니다)' : ''));
       const last = state.items.find(item => item.no === prefs.last);
       if (last && wanted(last)) { state.current = last; state.index = state.queue.indexOf(last); if (!clips) seekTo(segment(last)[0]); showNow(); }
     } catch (error) { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else notice(error.message, true); }
