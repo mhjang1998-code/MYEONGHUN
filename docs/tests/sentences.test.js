@@ -598,6 +598,7 @@ test('conversations: six weeks of scenes, each from its own week, in the recordi
   await page.click('#play');
   const order = await playedOrder(page, 700);
   assert.deepStrictEqual(order.slice(0, 5), [17, 18, 19, 20, 21], order.join(','));
+  await page.click('#play');
   await page.$eval('[data-deck="s300"]', n => n.click());   // (the list is scrolling) back to the 300 sentences: its own settings are untouched
   await page.waitForFunction(() => document.getElementById('title').textContent === '300문장');
   assert.ok(!(await page.$eval('#filterLabel', n => n.hidden))); assert.ok(!(await page.$eval('#rateLabel', n => n.hidden)));
@@ -702,6 +703,29 @@ test('the button to the top shows on a long list and leaves it there', async () 
   await page.evaluate(() => scrollTo(0, 3000)); await page.waitForSelector('#toTop', { state: 'visible' });
   await page.click('#toTop'); await page.waitForFunction(() => scrollY === 0); await page.waitForSelector('#toTop', { state: 'hidden' });
   await page.click('#play'); await waitNow(page, 2); assert.strictEqual(await page.evaluate(() => scrollY), 0);
+  await context.close();
+});
+
+test('another tab opens over the one that is playing; only one speaks, and the sign leads back', async () => {
+  const { page, context } = await open(null, { bundle: true });
+  await page.click('[data-deck="toeic"]'); await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.click('#play'); await waitNow(page, 1001);
+  await page.click('[data-deck="s300"]');
+  const frame = await (await page.waitForSelector('iframe.view:not(.away)')).contentFrame();
+  await frame.waitForFunction(() => document.getElementById('title').textContent === '300문장' && /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.ok(!(await page.isVisible('.app')));
+  await waitNow(page, 1002);   // the TOEIC page goes on
+  await frame.waitForFunction(() => /^토익 예문 재생 중 · 1002번/.test(document.getElementById('elsewhereGo').textContent));
+  await frame.click('#elsewhereHold'); assert.ok(await page.$eval('#audio', n => n.paused)); assert.match(await frame.textContent('#elsewhereGo'), /멈춤/);
+  await frame.click('#elsewhereHold'); assert.ok(!(await page.$eval('#audio', n => n.paused)));
+  await frame.click('#play');   // now the 300 sentences speak
+  await page.waitForFunction(() => document.getElementById('audio').paused); assert.ok(!(await frame.$eval('#audio', n => n.paused)));
+  await frame.click('[data-deck="toeic"]'); await page.waitForSelector('.app', { state: 'visible' });
+  assert.ok(!(await frame.$eval('#audio', n => n.paused)), 'still speaking behind');
+  await page.waitForFunction(() => /^300문장 재생 중/.test(document.getElementById('elsewhereGo').textContent));
+  await page.click('[data-deck="talk"]');   // this page is silent: it is reused
+  await page.waitForFunction(() => document.getElementById('title').textContent === '대화문'); assert.strictEqual(await page.$$eval('iframe', all => all.length), 1);
+  await page.click('#elsewhereGo'); await page.waitForSelector('iframe.view:not(.away)'); assert.strictEqual(await page.title(), '300문장');
   await context.close();
 });
 

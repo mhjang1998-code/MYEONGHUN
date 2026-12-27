@@ -13,7 +13,7 @@
   <style>
     /* Each tab has a color and a family of shapes: 300문장 circles, 대화문 speech bubbles, 토익 rounded squares.
        --accent is for words and icons on the page, --solid for surfaces that carry white words. */
-    :root { font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",sans-serif; color-scheme:light dark;
+    :root { font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",sans-serif; color-scheme:light dark; --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
       --bg:#f2f2f7; --card:#fff; --fill:#ececf1; --thumb:#fff; --ink:#1c1c1e; --ink2:#5f5f66; --line:rgba(60,60,67,.15); --glass:rgba(255,255,255,.76); --rim:rgba(255,255,255,.7); --shade:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05); --bad:#c5281c;
       --accent:#0a7565; --solid:#0a7d6c; --from:#0a8270; --to:#0b5688; --tint:rgba(10,130,112,.12); }
     body[data-theme="talk"] { --accent:#4f4bd0; --solid:#5450d6; --from:#6657e8; --to:#3337b4; --tint:rgba(88,86,214,.12); }
@@ -29,7 +29,7 @@
     button { padding:8px 14px; cursor:pointer; transition:transform .18s,background-color .2s,color .2s,opacity .2s; } button:active { transform:scale(.96); } button:disabled { opacity:.4; }
     button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
     select { appearance:none; -webkit-appearance:none; text-overflow:ellipsis; background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16' fill='none' stroke='%238a8a90' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 5.5 3-3 3 3M2 10.500l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 12px center/10px 16px; }
-    .app { max-width:720px; margin:auto; padding:calc(14px + env(safe-area-inset-top)) 16px calc(250px + env(safe-area-inset-bottom)); }
+    .app { max-width:720px; margin:auto; padding:calc(14px + var(--sat)) 16px calc(250px + var(--sab)); }
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     h1 { font-size:32px; line-height:1.15; font-weight:800; letter-spacing:-.025em; margin:0; } .meta { color:var(--ink2); font-size:13px; }
     header a { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border-radius:18px; background:var(--card); box-shadow:var(--shade); color:var(--accent); font-size:14px; font-weight:600; text-decoration:none; }
@@ -95,10 +95,15 @@
     .list.talk .text { max-width:84%; padding:11px 16px; border-radius:22px 22px 22px 6px; background:var(--card); box-shadow:var(--shade); transition:transform .25s,box-shadow .25s; } .list.talk .b .text { border-radius:22px 22px 6px 22px; background:var(--solid); color:#fff; } .list.talk .b .en { color:#fff; } .list.talk .b .masked { color:rgba(255,255,255,.85) !important; }
     .list.talk .row.current .text { box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent); }
     /* the player floats over the list as a sheet of glass */
-    .player { position:fixed; left:10px; right:10px; bottom:calc(8px + env(safe-area-inset-bottom)*.7); max-width:720px; margin:auto; padding:14px 16px 12px; border-radius:32px; box-shadow:0 12px 40px rgba(0,0,0,.2); }
+    .player { position:fixed; left:10px; right:10px; bottom:calc(8px + var(--sab)*.7); max-width:720px; margin:auto; padding:14px 16px 12px; border-radius:32px; box-shadow:0 12px 40px rgba(0,0,0,.2); }
     .player::before { content:''; position:absolute; inset:0; border-radius:inherit; background:var(--glass); -webkit-backdrop-filter:blur(28px) saturate(1.8); backdrop-filter:blur(28px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim); }
     .player .inner { position:relative; transform:translateZ(0); display:grid; gap:12px; }
     .to-top { position:absolute; right:6px; top:-60px; display:grid; place-items:center; width:48px; height:48px; padding:0; border-radius:50%; background:var(--glass); -webkit-backdrop-filter:blur(20px) saturate(1.8); backdrop-filter:blur(20px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim),0 6px 20px rgba(0,0,0,.18); color:var(--accent); opacity:0; visibility:hidden; transform:translateY(10px); transition:opacity .2s,transform .2s,visibility .2s; }
+    /* another tab that goes on playing: its page stays alive behind this one (see "views" in the script) */
+    .view { position:fixed; inset:0; width:100%; height:100%; border:0; background:var(--bg); z-index:10; } .view.away { visibility:hidden; z-index:-1; } body.behind > .app,body.behind > .player { display:none; }
+    .elsewhere { position:absolute; left:6px; right:64px; top:-60px; display:flex; } .elsewhere > div { display:flex; align-items:center; max-width:100%; height:48px; padding-left:4px; border-radius:24px; background:var(--glass); -webkit-backdrop-filter:blur(20px) saturate(1.8); backdrop-filter:blur(20px) saturate(1.8); box-shadow:inset 0 0 0 1px var(--rim),0 6px 20px rgba(0,0,0,.18); }
+    .elsewhere button { background:transparent; } #elsewhereHold { flex:none; display:grid; place-items:center; width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; background:var(--solid); color:#fff; } #elsewhereHold svg { width:18px; height:18px; fill:currentColor; }
+    #elsewhereGo { min-width:0; padding:0 16px 0 10px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; font-weight:600; }
     .to-top.on { opacity:1; visibility:visible; transform:none; } .to-top svg { width:24px; height:24px; stroke-width:2.5; } .now { display:flex; gap:14px; align-items:center; } .now .words { flex:1; min-width:0; }
     .art { flex:none; display:flex; align-items:center; justify-content:center; gap:4px; width:58px; height:58px; background:linear-gradient(145deg,var(--from),var(--to)); border-radius:50%; } body[data-theme="talk"] .art { border-radius:20px 20px 20px 5px; } body[data-theme="toeic"] .art { border-radius:17px; }
     .art i { width:5px; height:26px; border-radius:3px; background:#fff; transform:scaleY(.2); } .playing .art i { animation:beat .9s ease-in-out infinite alternate; } .playing .art i:nth-child(2) { animation-duration:.65s; } .playing .art i:nth-child(3) { animation-duration:1.1s; } .playing .art i:nth-child(4) { animation-duration:.75s; }
@@ -117,7 +122,7 @@
 </head>
 <body data-theme="s300">
 <main class="app">
-  <header><div><h1 id="title">반복 듣기</h1></div><a href="words.html">단어장</a></header>
+  <header><div><h1 id="title">반복 듣기</h1></div><a href="words.html" target="_top">단어장</a></header>
   <div class="tabs" role="tablist" aria-label="단어장" id="tabs"><button type="button" role="tab" data-deck="s300">300문장</button><button type="button" role="tab" data-deck="talk">대화문</button><button type="button" role="tab" data-deck="toeic">토익 예문</button></div>
   <section class="hero" aria-label="진행 상황">
     <svg class="shapes" viewBox="0 0 360 124" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" fill="#fff">
@@ -184,6 +189,7 @@
   <div id="list" class="list"></div>
 </main>
 <section class="player" id="player" hidden>
+  <div class="elsewhere" id="elsewhere" hidden><div><button type="button" id="elsewhereHold"></button><button type="button" id="elsewhereGo"></button></div></div>
   <button type="button" id="toTop" class="to-top" aria-label="맨 위로"><svg class="glyph" viewBox="0 0 24 24"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg></button>
   <div class="inner">
     <div class="now">
@@ -536,6 +542,7 @@
   function finished() { audio.pause(); state.current = null; showNow(); notice('🎉 이 구간을 모두 외웠어요! "전체"로 바꾸면 다시 들을 수 있습니다.'); }
   const onProgram = () => !!program && audio.getAttribute('src') === program.url;
   let starting = null;   // the sentence a new program is being made for
+  function stop() { if (starting) { starting = null; upcoming = null; } audio.pause(); }   // also when the program is not ready yet
   async function startAt(item) {
     if (!partsOf().length) { audio.pause(); notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; }
     const mine = upcoming = { ready: null, done: false }; starting = item;
@@ -805,7 +812,7 @@
   ['touchmove', 'wheel'].forEach(type => window.addEventListener(type, () => { userScrolledAt = Date.now(); }, { passive: true }));
   function scrollToCurrent(force) {
     const row = state.current && document.querySelector('[data-no="' + state.current.no + '"]');
-    if (!row || document.visibilityState !== 'visible' || (!force && Date.now() - userScrolledAt < 5000)) return;
+    if (!row || !onTop || document.visibilityState !== 'visible' || (!force && Date.now() - userScrolledAt < 5000)) return;
     row.scrollIntoView({ block: 'center', behavior: force ? 'auto' : 'smooth' });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { follow(); syncToAudio(); scrollToCurrent(true); } });
@@ -819,7 +826,7 @@
   audio.addEventListener('pause', () => { showPlaying(false); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
   if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('play', () => { if (clips && !onProgram() && state.current) play(state.current); else audio.play(); });
-    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('pause', stop);
     navigator.mediaSession.setActionHandler('nexttrack', () => next(1));
     navigator.mediaSession.setActionHandler('previoustrack', () => next(-1));
   }
@@ -900,7 +907,7 @@
   setInterval(flushPlays, 60000);
   window.addEventListener('pagehide', () => { savePrefs(); flushPlays(); });
 
-  $('play').addEventListener('click', () => { if (!audio.paused) { audio.pause(); return; } if (clips && !partsOf().length) { notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; } if (state.current && (!clips || onProgram())) audio.play(); else if (state.current) play(state.current); else next(1); });
+  $('play').addEventListener('click', () => { if (!audio.paused) { stop(); return; } if (clips && !partsOf().length) { notice('재생 순서에 트랙을 하나 이상 넣어 주세요.', true); return; } if (state.current && (!clips || onProgram())) audio.play(); else if (state.current) play(state.current); else next(1); });
   $('next').addEventListener('click', () => next(1));
   $('prev').addEventListener('click', () => next(-1));
   $('markNow').addEventListener('click', () => state.current && toggle(state.current));
@@ -972,11 +979,64 @@
   $('rate').addEventListener('change', () => { if (!clips) audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; });
   ['rate', 'pace', 'gap'].forEach(id => $(id).addEventListener('change', () => { savePrefs(); retune(); }));
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
-  document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
-    if (tab.dataset.deck === deckId) return;
-    flushPlays(); savePrefs(); audio.pause();
-    deckId = tab.dataset.deck; history.replaceState(null, '', location.pathname); loadDeck();
-  }));
+  function switchDeck(id) { flushPlays(); savePrefs(); stop(); deckId = id; history.replaceState(null, '', location.pathname); loadDeck(); }
+  // Views: a tab that is playing is not left. Its page goes on behind, and the other tab opens in a page of its own (a
+  // frame of this same file) over it. A page that is silent is simply reused, so there are never more than two. The first
+  // page keeps the list of them; every page shows what is playing elsewhere.
+  const host = (() => { try { return window.frameElement && parent.openView ? parent : window; } catch (error) { return window; } })();
+  let onTop = true, wasAt = 0, held = null;
+  window.view = {
+    deck: () => deckId, title: () => deck().title, playing: () => !audio.paused, now: () => state.current ? ' · ' + state.current.no + '번' : '',
+    go: switchDeck, stop, resume: () => $('play').click(), others: () => elsewhere(),
+    show(on) {
+      if (on === onTop) return;
+      if (!on) wasAt = scrollY;
+      onTop = on; if (host === window) document.body.classList.toggle('behind', !on);
+      if (on) { scrollTo(0, wasAt); held = null; showNow(); if (!audio.paused) scrollToCurrent(true); elsewhere(); }
+    }
+  };
+  if (host === window) {
+    const pages = [window], frames = new Map(); let shown = window, opening = false;
+    const safeArea = page => {   // a frame does not know about the notch
+      const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)'; document.body.append(probe);
+      const css = getComputedStyle(probe), root = page.document.documentElement.style; root.setProperty('--sat', css.paddingTop); root.setProperty('--sab', css.paddingBottom); probe.remove();
+    };
+    const reveal = page => {
+      shown = page; pages.forEach(one => { if (frames.has(one)) frames.get(one).classList.toggle('away', one !== page); if (one !== page) one.view.show(false); });
+      page.view.show(true); document.title = page.view.title();
+    };
+    window.viewPages = () => pages;
+    window.openView = id => {
+      const page = pages.find(one => one.view.deck() === id) || [shown, ...pages].find(one => !one.view.playing());
+      if (page) { if (page.view.deck() !== id) page.view.go(id); reveal(page); return; }
+      if (opening) return; opening = true;
+      const frame = document.createElement('iframe'); frame.className = 'view away'; frame.title = DECKS[id].title; frame.allow = 'autoplay; web-share'; frame.src = 'sentences.html?deck=' + id;
+      frame.onerror = () => { opening = false; frame.remove(); };
+      document.body.append(frame);
+    };
+    window.viewReady = page => { opening = false; if (!pages.includes(page)) { pages.push(page); frames.set(page, page.frameElement); } safeArea(page); reveal(page); };
+    window.addEventListener('resize', () => frames.forEach((frame, page) => safeArea(page)));
+  }
+  // The small sign over the player: what is playing in the other tab, to hold it or go back to it.
+  let sign = '';
+  function elsewhere() {
+    const other = host.viewPages().find(page => page !== window && (page.view.playing() || page === held)) || null;
+    const text = other ? [other.view.deck(), other.view.playing(), other.view.now()].join() : ''; if (text === sign) return; sign = text;
+    $('elsewhere').hidden = !other; if (!other) return;
+    const on = other.view.playing(); $('elsewhereGo').textContent = other.view.title() + (on ? ' 재생 중' : ' 멈춤') + other.view.now();
+    $('elsewhereHold').setAttribute('aria-label', other.view.title() + (on ? ' 멈춤' : ' 이어서 재생'));
+    $('elsewhereHold').innerHTML = on ? '<svg viewBox="0 0 32 32"><rect x="7" y="5" width="6.500" height="22" rx="2.200"/><rect x="18.500" y="5" width="6.500" height="22" rx="2.200"/></svg>' : '<svg viewBox="0 0 32 32"><path d="M9 5.900v20.200a1.900 1.900 0 0 0 2.900 1.600l16.300-10.100a1.900 1.900 0 0 0 0-3.200L11.900 4.300A1.900 1.900 0 0 0 9 5.900z"/></svg>';
+    $('elsewhereGo').dataset.go = other.view.deck();
+  }
+  $('elsewhereGo').addEventListener('click', () => host.openView($('elsewhereGo').dataset.go));
+  $('elsewhereHold').addEventListener('click', () => {
+    const other = host.viewPages().find(page => page !== window && page.view.deck() === $('elsewhereGo').dataset.go); if (!other) return;
+    held = other; if (other.view.playing()) other.view.stop(); else other.view.resume(); elsewhere();
+  });
+  setInterval(() => { if (onTop) elsewhere(); }, 500);
+  // One voice at a time: whoever starts, the others stop.
+  audio.addEventListener('play', () => { held = null; host.viewPages().forEach(page => { if (page !== window && page.view.playing()) page.view.stop(); }); host.viewPages().forEach(page => page.view.others()); });
+  document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => { if (tab.dataset.deck !== deckId) host.openView(tab.dataset.deck); }));
 
   function setup(message) {
     $('controls').hidden = true;
@@ -1110,6 +1170,7 @@
     } catch (error) { if (token !== loadToken) return; if (error.auth) setup('연결 키가 맞지 않습니다. 다시 입력해 주세요.'); else notice(error.message, true); }
   }
   loadDeck();
+  if (host !== window) host.viewReady(window);
 </script>
 </body>
 </html>
