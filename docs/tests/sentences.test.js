@@ -41,6 +41,12 @@ function bundleBytes(items, seconds = 0.5, english = null) {
   const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
   return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [CLIP, CLIP])]);
 }
+// B's own voice: 0.9 s naturally, 1.3 s slowly.
+function voiceBundle(items) {
+  const fast = clipOf(0.9), slow = clipOf(1.3), step = fast.length + slow.length, index = {}; items.forEach((item, i) => { index[item.no] = [i * step, fast.length, i * step + fast.length, slow.length]; });
+  const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
+  return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [fast, slow])]);
+}
 const TOEIC = [1001, 1002, 2001].map(no => ({ no, ko: '해석 ' + no, en: 'Sentence ' + no, start: 0, enStart: 1, end: 3, state: '못외움', memorized: '', plays: 0, example: 'word' + no, exampleKo: '뜻', group: no < 2000 ? 'Day 01' : 'Day 02' }));
 let browser, server, base;
 before(async () => {
@@ -56,7 +62,7 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, readings = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, readings = false, voiceB = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
@@ -65,11 +71,12 @@ async function open(context, { prefs, query = '', items = ITEMS, bundle = false,
     if (offline) return route.abort();
     const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).concat(toeicKorean ? ['Day 101'] : []).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
+      : body.fn === 'sentenceAudioPart' && /^toeic-301/.test(body.args[0]) ? (!voiceB ? 0 : body.args[0].endsWith('00') ? voiceBundle(items).toString('base64') : '')
       : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].split('-')[1].slice(-2)), body.args[0].split('-')[1].length > 2 ? 0.25 : 0.5).toString('base64')
       : body.fn === 'sentenceDeckLoad' ? { items: JSON.parse(JSON.stringify(items)), audio: { parts: [{ name: 'part-00', size: 3 }, { name: 'part-01', size: 3 }], version: 'v1' } }
       : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items, 0.5, readings ? twoReadings() : null).toString('base64') : '') : Buffer.from('abc').toString('base64'))
       : body.fn === 'sentenceDeckMark' ? { no: body.args[0], state: body.args[1], memorized: '2026-11-15' } : true;
-    await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result }) });
+    await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify(result === 0 ? { ok: false, error: '없음' } : { ok: true, result }) });
   });
   await page.addInitScript(([api, prefs]) => {
     localStorage.setItem('studyApiKey', 'secret'); localStorage.setItem('studyApiUrl', api);
@@ -561,6 +568,7 @@ const plain = async page => {   // the recording as it is, no music and no extra
 };
 async function openTalk(options = {}) {
   const made = await open(null, { bundle: true, readings: true, items: EVERY, ...options });
+  await made.page.evaluate(version => { DECKS.talk.voice.version = version; }, 'voiceB' in options ? 'test' : '');
   await made.page.click('[data-deck="talk"]');
   await made.page.waitForFunction(() => document.getElementById('title').textContent === '대화문' && /준비 완료/.test(document.getElementById('notice').textContent));
   return made;
@@ -580,7 +588,7 @@ test('conversations: six weeks of scenes, each from its own week, in the recordi
   const strays = await page.evaluate(() => state.items.filter(item => Math.ceil(item.src / 50) !== item.week).length);
   assert.strictEqual(strays, 0); assert.strictEqual(await page.evaluate(() => new Set(state.items.map(item => item.src)).size), 298, 'every sentence is used');
   assert.deepStrictEqual(calls.filter(c => c.fn === 'sentenceDeckLoad').map(c => c.args[0]).filter((x, i, all) => all.indexOf(x) === i), ['s300']);
-  assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart').length, 2, 'the 300문장 audio is not downloaded again');
+  assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart' && /^part/.test(c.args[0])).length, 2, 'the 300문장 audio is not downloaded again');
   for (const id of ['#weekLabel', '#filterLabel', '#orderLabel', '#startLabel', '#rangeLabel', '#rateLabel']) assert.ok(await page.$eval(id, n => n.hidden), id);
   await plain(page);
   await page.selectOption('#group', 'w3');
@@ -622,6 +630,46 @@ test('conversations start slow, with a pause after each line; the pace and the p
   const normal = await seconds('normal', '0'), slow = await seconds('slow', '0'), xslow = await seconds('xslow', '0'), easy = await seconds('easy', '0');
   assert.ok(easy > normal + 0.1 && slow > normal + 0.1 && xslow > slow + 0.1, [normal, easy, slow, xslow].join(' '));
   near(await seconds('normal', '1.5') - normal, 1.5, 0.01, 'the pause');
+  await context.close();
+});
+
+test('conversations: B has a voice of its own, A and the 300 sentences keep the recording', async () => {
+  const { page, calls, context } = await openTalk({ voiceB: true });
+  assert.doesNotMatch(await page.textContent('#notice'), /받지 못해/);
+  const seconds = (who, part, pace) => page.evaluate(async ([who, part, pace]) => { document.getElementById('pace').value = pace; return (await heard(state.items.find(item => item.speaker === who), part)).length / RATE; }, [who, part, pace]);
+  near(await seconds('B', 'b1', 'slow'), 1.3, 0.08, 'B slowly'); near(await seconds('B', 'b1', 'normal'), 0.9, 0.08, 'B naturally'); near(await seconds('B', 'b1', 'xslow'), 1.625, 0.1, 'B very slowly');
+  assert.ok(await page.evaluate(async () => { document.getElementById('pace').value = 'slow'; const a = state.items.find(item => item.speaker === 'A'), b = state.items.find(item => item.speaker === 'B'); return (await heard(a, 'b1')) === (await clipPcm(a.src, 'b2')) && (await heard(b, 'a')) === (await clipPcm(b.src, 'a')); }), 'A and the Korean are the recording');
+  assert.strictEqual(calls.filter(c => c.fn === 'sentenceAudioPart' && /^toeic-301/.test(c.args[0])).length, 2);
+  await page.$eval('[data-deck="s300"]', n => n.click()); await page.waitForFunction(() => document.getElementById('title').textContent === '300문장' && /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.ok(await page.evaluate(() => !Object.values(clips).some(clip => clip.m)), 'not in 300문장');
+  await context.close();
+});
+
+test('conversations: without the second voice both speak in the recording', async () => {
+  const { page, context } = await openTalk({ voiceB: false });
+  assert.match(await page.textContent('#notice'), /B 목소리를 받지 못해 원본/);
+  assert.ok(await page.evaluate(async () => { const b = state.items.find(item => item.speaker === 'B'); return (await heard(b, 'b1')) === (await clipPcm(b.src, 'b2')); }));
+  await context.close();
+});
+
+test('a new Korean recording replaces the saved one, also when the saved one is already playing', async () => {
+  const { page, context } = await open(null, { bundle: true, toeicKorean: true });
+  await page.click('[data-deck="toeic"]'); await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.selectOption('#mode', 'koen'); await page.waitForFunction(() => clips && clips[1001] && clips[1001].k && /준비 완료/.test(document.getElementById('notice').textContent));
+  const length = () => page.evaluate(async () => (await clipPcm(1001, 'k')).length / RATE);
+  const before = await length(); await page.click('#play'); await waitNow(page, 1001);
+  const newer = bundleBytes(TOEIC.filter(i => i.group === 'Day 01'), 0.8).toString('base64');
+  await page.evaluate(newer => {   // what the study API says a moment after the page has opened
+    const old = JSON.parse(localStorage.getItem('sentenceDeckData:toeic')), was = api; const data = JSON.parse(JSON.stringify(old)); data.audio.groups['Day 101'].version = 'b';
+    api = async (fn, args) => fn === 'sentenceDeckLoad' ? new Promise(ok => { window.answer = () => ok(data); }) : fn === 'sentenceAudioPart' && args[0] === 'toeic-101-part-00' ? newer : was(fn, args);
+    loadDeck();
+  }, newer);
+  await page.waitForFunction(() => window.answer && clips && /준비 완료/.test(document.getElementById('notice').textContent));
+  near(await length(), before, 0.01, 'the saved one first');
+  await page.click('#play'); await page.waitForFunction(() => !document.getElementById('audio').paused);
+  await page.evaluate(() => window.answer());
+  await page.waitForFunction(() => /새 음성을 받았습니다/.test(document.getElementById('notice').textContent));
+  near(await length(), 0.8, 0.08, 'then the new one'); assert.ok(!(await page.$eval('#audio', n => n.paused)), 'without stopping');
   await context.close();
 });
 
