@@ -1,7 +1,7 @@
 """Look for sentences whose beginning or end is cut off: in the clips themselves and where the app splits them.
 
 For each of the 300문장 clips it measures, in ms, how much sound (clearly over the noise of the pause) lies outside the
-app's cuts, and lets a speech recognizer say whether the first or last word is still heard. Prints numbers only.
+app's cuts, and lets a speech recognizer say whether the first or last word is still heard (only with --ear: it takes half an hour). Prints numbers only.
 """
 import difflib, os, re, sys
 import numpy as np
@@ -41,6 +41,27 @@ def main():
         tail, lead = lost(b, cut)
         return no, dict(lead=int(on[0] * 5), end=int(off * 5), start_level=round(float(lb[2:12].mean() / loud), 3), before=round(float(la[-20:].mean() / loud), 3), tail_lost=tail, lead_lost=lead), b, cut
     with ThreadPoolExecutor(4) as pool: found = list(pool.map(measure, [n for n in sorted(text) if str(n) in index]))
+    rows = {no: row for no, row, b, cut in found}
+    if '--ear' in sys.argv: listen(found, text)
+    show = lambda label, nos: print(f'{label}: {len(nos)} {nos[:60]}', flush=True)
+    for n in (35, 1, 2, 3): print('no', n, rows[n])
+    print('longest lead_lost:', sorted(((r['lead_lost'], n) for n, r in rows.items()), reverse=True)[:25])
+    print('longest tail_lost:', sorted(((r['tail_lost'], n) for n, r in rows.items()), reverse=True)[:25])
+    print('softest starts (level, ms before the first loud sound):', sorted((r['start_level'], r['lead'], n) for n, r in rows.items() if r['lead'] <= 60)[-25:])
+    q = lambda k: [round(float(x), 3) for x in np.percentile([r[k] for r in rows.values()], [5, 50, 95, 100])]
+    for k in ('lead', 'end', 'start_level', 'before', 'tail_lost', 'lead_lost'): print(k, '(5/50/95/100%)', q(k))
+    show('slow reading: sound of 30 ms or more before the cut', [n for n, r in rows.items() if r['lead_lost'] >= 30])
+    show('fast reading: sound of 60 ms or more after the cut', [n for n, r in rows.items() if r['tail_lost'] >= 60])
+    show('clip begins in the middle of sound', [n for n, r in rows.items() if r['lead'] <= 20 and r['start_level'] > 0.05])
+    show('sound right before the clip', [n for n, r in rows.items() if r['before'] > 0.05])
+    show('clip ends in the middle of sound', [n for n, r in rows.items() if r['end'] <= 20])
+    if '--ear' not in sys.argv: return
+    show('first word not heard, fast', [n for n, r in rows.items() if not r['fast_first']]); show('first word not heard, slow', [n for n, r in rows.items() if not r['slow_first']])
+    show('first word heard only with 0.3 s more', [n for n, r in rows.items() if not r['slow_first'] and r['slow+_first']])
+    show('last word not heard, fast', [n for n, r in rows.items() if not r['fast_last']]); show('last word not heard, slow', [n for n, r in rows.items() if not r['slow_last']])
+
+
+def listen(found, text):
     from faster_whisper import WhisperModel
     ear = WhisperModel('small.en', device='cpu', compute_type='int8'); words = lambda t: re.sub(r"[^a-z0-9' ]", ' ', t.lower().replace('’', "'")).split()
     def said(s):
@@ -51,19 +72,6 @@ def main():
         for name, part in (('fast', b[:cut[0]]), ('slow', b[cut[1]:]), ('slow+', b[max(0, cut[1] - int(RATE * 0.3)):])):
             got = said(part); row[name] = round(difflib.SequenceMatcher(None, want, got).ratio(), 2)
             row[name + '_first'] = bool(got) and got[0] == want[0]; row[name + '_last'] = bool(got) and got[-1] == want[-1]
-        rows[no] = row
-    show = lambda label, nos: print(f'{label}: {len(nos)} {nos[:60]}', flush=True)
-    print('no 35:', rows[35])
-    q = lambda k: [round(float(x), 3) for x in np.percentile([r[k] for r in rows.values()], [5, 50, 95, 100])]
-    for k in ('lead', 'end', 'start_level', 'before', 'tail_lost', 'lead_lost'): print(k, '(5/50/95/100%)', q(k))
-    show('slow reading: sound of 30 ms or more before the cut', [n for n, r in rows.items() if r['lead_lost'] >= 30])
-    show('fast reading: sound of 60 ms or more after the cut', [n for n, r in rows.items() if r['tail_lost'] >= 60])
-    show('clip begins in the middle of sound', [n for n, r in rows.items() if r['lead'] <= 20 and r['start_level'] > 0.05])
-    show('sound right before the clip', [n for n, r in rows.items() if r['before'] > 0.05])
-    show('clip ends in the middle of sound', [n for n, r in rows.items() if r['end'] <= 20])
-    show('first word not heard, fast', [n for n, r in rows.items() if not r['fast_first']]); show('first word not heard, slow', [n for n, r in rows.items() if not r['slow_first']])
-    show('first word heard only with 0.3 s more', [n for n, r in rows.items() if not r['slow_first'] and r['slow+_first']])
-    show('last word not heard, fast', [n for n, r in rows.items() if not r['fast_last']]); show('last word not heard, slow', [n for n, r in rows.items() if not r['slow_last']])
 
 
 if __name__ == '__main__':
