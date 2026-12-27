@@ -410,7 +410,8 @@ test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and p
 
 test('TOEIC tab: the new reading of the word and its meaning takes the place of the recording\'s; without it the recording plays', async () => {
   const { page, calls, context } = await open(null, { bundle: true, toeicWords: true });
-  await page.evaluate(() => { DECKS.toeic.newWords = true; });
+  assert.ok(await page.evaluate(() => DECKS.toeic.newWords.keep.length));
+  await page.evaluate(() => { DECKS.toeic.newWords.keep = [1002]; });
   await page.click('[data-deck="toeic"]');
   await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
   assert.ok(calls.some(c => c.fn === 'sentenceAudioPart' && c.args[0] === 'toeic-201-part-00'));
@@ -418,6 +419,7 @@ test('TOEIC tab: the new reading of the word and its meaning takes the place of 
     for (const part of ['a', 'b']) out.push((await clipPcm(1001, part)).length / 22050);
     delete clips[1001].w; pcm.clear(); out.push((await clipPcm(1001, 'a')).length / 22050); return out; });
   [0.25, 0.5, 0.5].forEach((want, i) => assert.ok(Math.abs(lengths[i] - want) < 0.03, lengths.join()));
+  assert.deepStrictEqual(await page.evaluate(() => [!!clips[1002], !!clips[1002].w]), [true, false]);
   await context.close();
 });
 

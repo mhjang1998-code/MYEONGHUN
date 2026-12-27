@@ -220,7 +220,7 @@
     talk: { title: '대화문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', talk: true, data: 's300', voice: { version: 'm1-1', parts: ['00', '01', '02', '03'].map(n => ({ name: 'toeic-301-part-' + n })) }, music: ['night'], gap: '0.6', modes: [['talk', '대화만 듣기', 'full', ['b1']], ['enko', '영어 → 한국어', 'full', ['b1', 'a']], ['koen', '한국어 → 영어', 'full', ['a', 'b1']], ['shadow', '듣고 따라 말하기', 'full', ['b1', 'p']], ['roleA', 'A 역할은 내가 말하기', 'full', ['b1'], 'A'], ['roleB', 'B 역할은 내가 말하기', 'full', ['b1'], 'B'], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['b1', 'a', 'b1'], repeat: ['b1'] },
     // perGroup: one clip bundle per Day, downloaded when that Day is chosen; several Days can be studied together.
-    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, newWords: false, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
+    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, newWords: { keep: [2025, 4007, 6023, 10023, 10032, 10040, 11033, 18008] }, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] }
   };
   // Who says which sentence (its number in 300문장), week by week, each scene only from its own week's 50 sentences.
@@ -720,6 +720,7 @@
     const days = activeDays(), main = days.map(day => ({ key: 'deck:' + deckId + ':' + day, info: (groupAudio || {})[day], label: day + ' ' }));
     const korean = needsKorean() ? days.map(day => ({ key: 'deck:' + deckId + ':ko:' + day, info: (groupAudio || {})['Day ' + (100 + parseInt(day.replace(/\D+/g, ''), 10))], label: day + ' 한국어 ', korean: day })) : [];
     // The word with its meaning read anew ("Day 2NN", scripts/toeic_words) takes the place of the recording's, where there is one.
+    // "keep": entries where the new voice misreads the meaning, or the English word could not be told apart; the recording stays.
     const words = !deck().newWords ? [] : days.map(day => ({ key: 'deck:' + deckId + ':words:' + day, info: (groupAudio || {})['Day ' + (200 + parseInt(day.replace(/\D+/g, ''), 10))], label: day + ' 단어 뜻 ', words: true }));
     return [...main, ...korean, ...words];
   }
@@ -1147,7 +1148,7 @@
       Object.keys(bundle.index).forEach(no => {
         const clip = { blob: bundle.data, entry: bundle.index[no] };
         if (!one.korean && !one.voice && !one.words) merged[no] = clip;
-        else if (merged[no]) merged[no][one.voice ? 'm' : one.words ? 'w' : 'k'] = clip;
+        else if (merged[no] && !(one.words && (deck().newWords.keep || []).includes(Number(no)))) merged[no][one.voice ? 'm' : one.words ? 'w' : 'k'] = clip;
       });
     }
     return { merged, noVoice, url };
