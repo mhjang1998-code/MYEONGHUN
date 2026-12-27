@@ -62,14 +62,14 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, readings = false, voiceB = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, toeicWords = false, readings = false, voiceB = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
     const body = JSON.parse(route.request().postData());
     calls.push(body);
     if (offline) return route.abort();
-    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).concat(toeicKorean ? ['Day 101'] : []).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
+    const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).concat(toeicKorean ? ['Day 101'] : [], toeicWords ? ['Day 201'] : []).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
       : body.fn === 'sentenceAudioPart' && /^toeic-301/.test(body.args[0]) ? (!voiceB ? 0 : body.args[0].endsWith('00') ? voiceBundle(items).toString('base64') : '')
       : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].split('-')[1].slice(-2)), body.args[0].split('-')[1].length > 2 ? 0.25 : 0.5).toString('base64')
@@ -405,6 +405,19 @@ test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and p
   await page.selectOption('#mode', 'ko');
   await page.click('#next');
   await page.waitForFunction(() => { const a = document.getElementById('audio'); return a._end > 0 && Math.abs(a._end % 0.5) < 0.02; });   // 0.25s + gap each
+  await context.close();
+});
+
+test('TOEIC tab: the new reading of the word and its meaning takes the place of the recording\'s; without it the recording plays', async () => {
+  const { page, calls, context } = await open(null, { bundle: true, toeicWords: true });
+  await page.evaluate(() => { DECKS.toeic.newWords = true; });
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.ok(calls.some(c => c.fn === 'sentenceAudioPart' && c.args[0] === 'toeic-201-part-00'));
+  const lengths = await page.evaluate(async () => { const out = [];
+    for (const part of ['a', 'b']) out.push((await clipPcm(1001, part)).length / 22050);
+    delete clips[1001].w; pcm.clear(); out.push((await clipPcm(1001, 'a')).length / 22050); return out; });
+  [0.25, 0.5, 0.5].forEach((want, i) => assert.ok(Math.abs(lengths[i] - want) < 0.03, lengths.join()));
   await context.close();
 });
 
