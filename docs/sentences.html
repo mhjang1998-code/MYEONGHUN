@@ -158,7 +158,6 @@
       <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
       <label id="orderLabel">순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
       <label id="paceLabel" hidden>말 속도<select id="pace"><option value="xslow">아주 천천히</option><option value="slow">천천히</option><option value="easy">조금 천천히</option><option value="normal">보통</option><option value="fast">빠르게</option></select></label>
-      <label id="splitLabel" hidden>A·B 목소리<select id="split"><option value="2">높낮이 다르게</option><option value="3.5">많이 다르게</option><option value="0">원본 그대로</option></select></label>
       <label>문장 사이 쉼<select id="gap"><option value="0">짧게</option><option value="0.6">조금</option><option value="1.5">길게</option><option value="3">아주 길게</option></select></label>
       <label id="rateLabel">속도<select id="rate"><option value="0.6">0.6배</option><option value="0.7">0.7배</option><option value="0.8">0.8배</option><option value="0.9">0.9배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
     </div></section>
@@ -391,10 +390,10 @@
     }
     return (at + voice.length) % music.length;
   }
-  // The same speech at another tempo (0.8 = slower) and pitch (in semitones): short overlapping pieces are laid out
-  // further apart or closer, each where it fits the one before best, then the result is read faster or slower.
-  function reshape(samples, tempo, semitones) {
-    const pitch = Math.pow(2, semitones / 12), stretch = pitch / tempo, N = 880, H = 440, S = 160, size = Math.floor(samples.length * stretch);
+  // The same speech at another tempo (0.8 = slower) and its own pitch: short overlapping pieces are laid out
+  // further apart or closer, each where it fits the one before best.
+  function reshape(samples, tempo) {
+    const stretch = 1 / tempo, N = 880, H = 440, S = 160, size = Math.floor(samples.length * stretch);
     if (samples.length < N * 2) return samples;
     const out = new Float32Array(size + N), at = i => i >= 0 && i < samples.length ? samples[i] : 0; let last = -H;
     for (let k = 0; k * H < size; k++) {
@@ -409,20 +408,20 @@
       for (let i = 0; i < N; i++) out[k * H + i] += at(best + i) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
       last = best;
     }
-    const made = new Int16Array(Math.floor(size / pitch));
-    for (let i = 0; i < made.length; i++) { const x = i * pitch, j = Math.floor(x), v = out[j] + (out[j + 1] - out[j]) * (x - j); made[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+    const made = new Int16Array(size);
+    for (let i = 0; i < made.length; i++) { const v = out[i]; made[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
     return made;
   }
-  // One part of a sentence as it is to be heard: the chosen speed, and A's and B's own pitch in a conversation.
+  // One part of a sentence as it is to be heard: the recording itself, unless another speed is chosen.
   async function heard(item, part) {
-    const no = item.src || item.no; let use = part, tempo = Number($('rate').value) || 1, semitones = 0;
+    const no = item.src || item.no; let use = part, tempo = Number($('rate').value) || 1;
     if (deck().talk) {
       const [reading, speed] = PACES[$('pace').value] || PACES.slow;
       if (part === 'b1' && $('mode').value !== 'custom') use = reading;
-      tempo = part[0] === 'b' ? speed : 1; semitones = Number($('split').value) * (item.speaker === 'A' ? 1 : -1);
+      tempo = part[0] === 'b' ? speed : 1;
     }
-    const samples = await clipPcm(no, use); if (!samples || (tempo === 1 && !semitones)) return samples;
-    const key = [no, use, tempo, semitones].join('|'); if (!pcm.has(key)) pcm.set(key, reshape(samples, tempo, semitones));
+    const samples = await clipPcm(no, use); if (!samples || tempo === 1) return samples;
+    const key = [no, use, tempo].join('|'); if (!pcm.has(key)) pcm.set(key, reshape(samples, tempo));
     return pcm.get(key);
   }
   function join(chunks) {
@@ -654,7 +653,7 @@
     $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
     store('sentenceSettingsOpen', open ? '1' : '0');
   }
-  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, pace: $('pace').value, split: $('split').value, gap: $('gap').value, music: [...musicOn], musicLevel: $('musicLevel').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, pace: $('pace').value, gap: $('gap').value, music: [...musicOn], musicLevel: $('musicLevel').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -951,7 +950,7 @@
   $('makeMp3').addEventListener('click', makeMp3);
   ['change', 'click'].forEach(type => $('controls').addEventListener(type, event => { if (!saving && !event.target.closest('.save')) clearSaved(); }));   // the file no longer matches
   $('rate').addEventListener('change', () => { if (!clips) audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; });
-  ['rate', 'pace', 'split', 'gap'].forEach(id => $(id).addEventListener('change', () => { savePrefs(); retune(); }));
+  ['rate', 'pace', 'gap'].forEach(id => $(id).addEventListener('change', () => { savePrefs(); retune(); }));
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   document.querySelectorAll('[data-deck]').forEach(tab => tab.addEventListener('click', () => {
     if (tab.dataset.deck === deckId) return;
@@ -978,12 +977,12 @@
     $('hideLabel').textContent = deck().hideLabel;
     const valid = list => Array.isArray(list) && list.every(part => deck().tracks.some(t => t[0] === part)) ? list.slice(0, 12) : null;
     orders.first = valid(prefs.pattern) || deck().pattern.slice(); orders.repeat = valid(prefs.patternRepeat) || deck().repeat.slice();
-    Object.entries({ filter: 'left', order: 'seq', rate: '1', chunk: '1', chunkTimes: '2', pauseLen: '1', pace: 'slow', split: '2', gap: deck().gap || '0', musicLevel: '0.25' }).forEach(([id, value]) => { $(id).value = value; });
-    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen', 'pace', 'split', 'gap', 'musicLevel'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    Object.entries({ filter: 'left', order: 'seq', rate: '1', chunk: '1', chunkTimes: '2', pauseLen: '1', pace: 'slow', gap: deck().gap || '0', musicLevel: '0.25' }).forEach(([id, value]) => { $(id).value = value; });
+    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen', 'pace', 'gap', 'musicLevel'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
     // A conversation keeps its lines and their order.
     if (deck().talk) { $('filter').value = 'all'; $('order').value = 'seq'; }
     $('filterLabel').hidden = $('orderLabel').hidden = !!deck().talk; $('groupName').textContent = deck().talk ? '장면' : 'Day'; $('buttons').classList.toggle('three', !!deck().talk);
-    $('rateLabel').hidden = !!deck().talk; $('paceLabel').hidden = $('splitLabel').hidden = !deck().talk;
+    $('rateLabel').hidden = !!deck().talk; $('paceLabel').hidden = !deck().talk;
     // Before several songs could be chosen the setting was one word.
     const music = Array.isArray(prefs.music) ? prefs.music : prefs.music === 'all' ? ['swing', 'bossa', 'night'] : prefs.music === 'none' ? [] : prefs.music ? [prefs.music] : deck().music || [];
     musicOn.clear(); music.forEach(name => musicOn.add(name));

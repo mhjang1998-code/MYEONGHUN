@@ -556,7 +556,7 @@ test('my own order: the pause can be a multiple of the clip before it or a fixed
 // Conversations use every sentence. Clips: Korean 0.5s, English fast 0.5s + pause + slow 0.7s.
 const EVERY = Array.from({ length: 298 }, (_, i) => ({ ...ITEMS[1], no: i + 1, ko: '한국어 ' + (i + 1), en: 'English ' + (i + 1), state: '못외움' }));
 const plain = async page => {   // the recording as it is, no music and no extra pauses
-  await page.selectOption('#pace', 'normal'); await page.selectOption('#split', '0'); await page.selectOption('#gap', '0');
+  await page.selectOption('#pace', 'normal'); await page.selectOption('#gap', '0');
   for (const on of await page.$$('#music button[aria-pressed="true"]')) await on.evaluate(n => n.click());
 };
 async function openTalk(options = {}) {
@@ -613,7 +613,8 @@ test('conversations: "A 역할은 내가 말하기" leaves A a hint, time to spe
 
 test('conversations start slow, with a pause after each line; the pace and the pause can be chosen', async () => {
   const { page, context } = await openTalk();
-  assert.deepStrictEqual(await page.evaluate(() => ['pace', 'split', 'gap'].map(id => document.getElementById(id).value)), ['slow', '2', '0.6']);
+  assert.deepStrictEqual(await page.evaluate(() => ['pace', 'gap'].map(id => document.getElementById(id).value)), ['slow', '0.6']);
+  assert.ok(await page.evaluate(async () => (await heard(state.items[0], 'b1')) === (await clipPcm(state.items[0].src, 'b2'))), 'the recording itself, untouched');
   const seconds = (pace, gap) => page.evaluate(async ([pace, gap]) => {
     document.getElementById('pace').value = pace; document.getElementById('gap').value = gap;
     return (await voiceOf(state.items[0], 0, () => true)).reduce((sum, part) => sum + part.length, 0) / RATE;
@@ -624,16 +625,15 @@ test('conversations start slow, with a pause after each line; the pace and the p
   await context.close();
 });
 
-test('reshape: another tempo keeps the pitch, another pitch keeps the length', async () => {
+test('reshape: another tempo keeps the pitch', async () => {
   const { page, context } = await openTalk();
   const made = await page.evaluate(() => {
     const tone = new Int16Array(RATE * 2).map((_, i) => Math.sin(i * 200 * 2 * Math.PI / RATE) * 9000);
-    const read = (tempo, semitones) => { const out = reshape(tone, tempo, semitones), mid = out.subarray(4000, out.length - 6000); let up = 0; for (let i = 1; i < mid.length; i++) if (mid[i - 1] < 0 && mid[i] >= 0) up++; return { seconds: out.length / RATE, hz: up / (mid.length / RATE), level: loudness(mid) / loudness(tone) }; };
-    return { slow: read(0.75, 0), high: read(1, 2), low: read(1, -2), both: read(0.8, 3.5) };
+    const read = tempo => { const out = reshape(tone, tempo), mid = out.subarray(4000, out.length - 6000); let up = 0; for (let i = 1; i < mid.length; i++) if (mid[i - 1] < 0 && mid[i] >= 0) up++; return { seconds: out.length / RATE, hz: up / (mid.length / RATE), level: loudness(mid) / loudness(tone) }; };
+    return { slow: read(0.75), fast: read(1.2) };
   });
   near(made.slow.seconds, 2.667, 0.03, 'slower'); near(made.slow.hz, 200, 4, 'same pitch');
-  near(made.high.seconds, 2, 0.03, 'as long'); near(made.high.hz, 224.5, 4, 'A is higher'); near(made.low.hz, 178.2, 4, 'B is lower');
-  near(made.both.seconds, 2.5, 0.03, 'both'); near(made.both.hz, 244.8, 5, 'both');
+  near(made.fast.seconds, 1.667, 0.03, 'faster'); near(made.fast.hz, 200, 4, 'same pitch');
   Object.values(made).forEach(one => near(one.level, 1, 0.12, 'as loud'));
   await context.close();
 });
