@@ -2,7 +2,7 @@ name: Cut edges check
 
 on:
   push:
-    paths: ['scripts/sentences/edge_check.py', '.github/workflows/edge-check.yml']
+    paths: ['scripts/sentences/edge_check.py', 'scripts/sentences/split_check.py', '.github/workflows/edge-check.yml']
   workflow_dispatch:
 
 jobs:

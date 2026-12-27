@@ -26,7 +26,14 @@ def split_readings(s):
         if i > n * 0.1 and j < n * 0.85 and j - i >= 8 and (best is None or j - i > best[1] - best[0]): best = (i, j)
         i = j
     if not best: return None
-    return (best[0] + 3) * FRAME, (best[1] - 3) * FRAME, best[1] - best[0]
+    a, b = best; pause = np.sort(rms[a:b]); floor = max(12, pause[int(len(pause) * 0.2)] * 2.5)
+    def reach(at):   # weak sounds beyond the limit, down to the noise of the pause
+        far = k = 0
+        while k < (b - a) / 2 - 3 and k <= far + 2:
+            if rms[at(k)] > floor: far = k + 1
+            k += 1
+        return far
+    return (a + reach(lambda k: a + k) + 3) * FRAME, (b - reach(lambda k: b - 1 - k) - 3) * FRAME, b - a
 
 
 def bundle(parts):

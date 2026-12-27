@@ -729,6 +729,17 @@ test('another tab opens over the one that is playing; only one speaks, and the s
   await context.close();
 });
 
+test('splitReadings keeps a soft first and last sound, and nothing more of the pause', async () => {
+  const { page, context } = await open(null, { bundle: true });
+  const [fast, slow] = await page.evaluate(() => {
+    const parts = [[0.5, 12000], [0.1, 500], [1, 4], [0.2, 400], [0.8, 12000]], out = [];   // seconds, loudness
+    parts.forEach(([s, level]) => { for (let i = 0; i < s * 22050; i++) out.push(Math.sin(i * 0.125) * level); });
+    return splitReadings(Int16Array.from(out)).map(part => part.length / 22050);
+  });
+  assert.ok(fast > 0.62 && fast < 0.72, 'fast ' + fast); assert.ok(slow > 1.02 && slow < 1.12, 'slow ' + slow);
+  await context.close();
+});
+
 test('reshape: another tempo keeps the pitch', async () => {
   const { page, context } = await openTalk();
   const made = await page.evaluate(() => {

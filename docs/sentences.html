@@ -337,7 +337,12 @@
       if (i > n * 0.1 && j < n * 0.85 && j - i >= 8 && (!best || j - i > best[1] - best[0])) best = [i, j];
       i = j;
     }
-    return best ? [samples.subarray(0, (best[0] + 3) * frame), samples.subarray((best[1] - 3) * frame)] : null;
+    if (!best) return null;
+    // Weak sounds at the edges (a soft "h" or "th", a fading "s") are below that limit: go on for as long as there is
+    // more than the noise of the pause itself, up to its middle.
+    const [from, to] = best, pause = Array.from(rms.subarray(from, to)).sort((x, y) => x - y), floor = Math.max(12, pause[Math.floor(pause.length * 0.2)] * 2.5);
+    const reach = at => { let far = 0; for (let k = 0; k < (to - from) / 2 - 3 && k <= far + 2; k++) if (rms[at(k)] > floor) far = k + 1; return far; };
+    return [samples.subarray(0, (from + reach(k => from + k) + 3) * frame), samples.subarray((to - reach(k => to - 1 - k) - 3) * frame)];
   }
   async function decode(bytes) {
     if (!decoder) {   // older Safari only makes decoders at 44.1 kHz and up; the samples are thinned to RATE below
