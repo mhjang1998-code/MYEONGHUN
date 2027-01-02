@@ -70,7 +70,6 @@
     .pattern .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
     .pattern .editor { display:grid; gap:8px; } .pattern .editor + .editor { padding-top:12px; border-top:1px solid var(--line); }
     .pattern .editor h3 { margin:0; font-size:13px; color:var(--accent); }
-    .pattern .pause { display:flex; align-items:center; gap:10px; font-size:13px; } .pattern .pause select { margin:0; width:auto; flex:1; max-width:240px; background-color:var(--card); }
     .pattern .chips[data-role=chips]:empty::before { content:'아래에서 트랙을 넣어 주세요'; color:var(--bad); font-size:14px; line-height:40px; }
     .pattern .chips[data-role=chips] button + button::before { content:'→'; margin-right:6px; opacity:.6; font-weight:400; }
     .pattern button { min-height:40px; padding:0 14px; border-radius:20px; background:var(--card); font-size:14px; }
@@ -108,7 +107,7 @@
     .art { flex:none; display:flex; align-items:center; justify-content:center; gap:4px; width:58px; height:58px; background:linear-gradient(145deg,var(--from),var(--to)); border-radius:50%; } body[data-theme="talk"] .art { border-radius:20px 20px 20px 5px; } body[data-theme="toeic"] .art { border-radius:17px; }
     .art i { width:5px; height:26px; border-radius:3px; background:#fff; transform:scaleY(.2); } .playing .art i { animation:beat .9s ease-in-out infinite alternate; } .playing .art i:nth-child(2) { animation-duration:.65s; } .playing .art i:nth-child(3) { animation-duration:1.1s; } .playing .art i:nth-child(4) { animation-duration:.75s; }
     @keyframes beat { from { transform:scaleY(.25); } to { transform:scaleY(1); } }
-    #nowNo { cursor:pointer; font-size:12px; font-weight:500; } .now-main { margin-top:2px; font-size:18px; font-weight:700; line-height:1.3; letter-spacing:-.01em; overflow-wrap:anywhere; cursor:pointer; } .now-sub { margin-top:2px; font-size:15px; font-weight:500; color:var(--accent); overflow-wrap:anywhere; text-align:left; border-radius:4px; background:transparent; padding:0; min-height:24px; }
+    #nowNo { cursor:pointer; font-size:12px; font-weight:500; } #sayNow { font-size:12px; font-weight:700; color:var(--accent); } #sayNow:not([hidden])::before { content:''; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:currentColor; } .now-main { margin-top:2px; font-size:18px; font-weight:700; line-height:1.3; letter-spacing:-.01em; overflow-wrap:anywhere; cursor:pointer; } .now-sub { margin-top:2px; font-size:15px; font-weight:500; color:var(--accent); overflow-wrap:anywhere; text-align:left; border-radius:4px; background:transparent; padding:0; min-height:24px; }
     .now-ex { font-size:13px; color:var(--ink2); overflow-wrap:anywhere; }
     .buttons { display:grid; grid-template-columns:1fr auto auto auto 1fr; gap:10px; align-items:center; } .buttons button { display:grid; place-items:center; padding:0; }
     .round { width:50px; height:50px; border-radius:50%; background:transparent; } .round svg { width:28px; height:28px; fill:currentColor; } .round .glyph { width:24px; height:24px; fill:none; } #openSettings { justify-self:start; color:var(--ink2); }
@@ -160,14 +159,15 @@
           <div id="patternChips2" class="chips" data-role="chips" role="group" aria-label="다시 들을 때 재생 순서"></div>
           <div id="patternAdd2" class="chips" data-role="add" role="group" aria-label="트랙 넣기"></div>
         </div>
-        <label class="pause" id="pauseLabel">따라 말할 시간<select id="pauseLen"><option value="1">앞 트랙과 같게</option><option value="1.5">앞 트랙의 1.5배</option><option value="2">앞 트랙의 2배</option><option value="3">앞 트랙의 3배</option><option value="s2">2초</option><option value="s3">3초</option><option value="s5">5초</option></select></label>
         <div class="chips"><button id="patternReset" type="button">처음 순서로 되돌리기</button></div>
       </div>
+      <label id="pauseLabel" hidden>따라 말할 시간<select id="pauseLen"><option value="1">앞 트랙과 같게</option><option value="1.5">앞 트랙의 1.5배</option><option value="2">앞 트랙의 2배</option><option value="3">앞 트랙의 3배</option><option value="s2">2초</option><option value="s3">3초</option><option value="s5">5초</option></select></label>
       <label id="chunkTimesLabel" hidden>묶음마다<select id="chunkTimes"><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="5">5번</option></select></label>
       <label id="orderLabel">순서<select id="order"><option value="seq">순서대로</option><option value="shuffle">섞기</option></select></label>
       <label id="paceLabel" hidden>말 속도<select id="pace"><option value="xslow">아주 천천히</option><option value="slow">천천히</option><option value="easy">조금 천천히</option><option value="normal">보통</option><option value="fast">빠르게</option></select></label>
       <label>문장 사이 쉼<select id="gap"><option value="0">짧게</option><option value="0.6">조금</option><option value="1.5">길게</option><option value="3">아주 길게</option></select></label>
-      <label id="rateLabel">속도<select id="rate"><option value="0.6">0.6배</option><option value="0.7">0.7배</option><option value="0.8">0.8배</option><option value="0.9">0.9배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
+      <label id="koRateLabel" hidden>한국어 속도<select id="koRate"><option value="1">보통</option><option value="1.15">1.15배</option><option value="1.3">1.3배</option><option value="1.5">1.5배</option><option value="1.75">1.75배</option><option value="2">2배</option></select></label>
+      <label id="rateLabel"><span id="rateName">속도</span><select id="rate"><option value="0.6">0.6배</option><option value="0.7">0.7배</option><option value="0.8">0.8배</option><option value="0.9">0.9배</option><option value="1" selected>보통</option><option value="1.2">1.2배</option></select></label>
     </div></section>
     <section class="group" aria-labelledby="musicHead"><h2 id="musicHead"><span class="tile" aria-hidden="true"><svg class="glyph" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg></span>배경 음악</h2><div class="grid">
       <p class="hint wide">누른 곡을 차례로 이어서 틉니다. 모두 끄면 음악 없이 나옵니다.</p>
@@ -194,7 +194,7 @@
   <div class="inner">
     <div class="now">
       <div class="art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="words"><div class="meta" id="nowNo"></div><div class="now-main" id="nowMain"></div><button type="button" class="now-sub" id="nowSub"></button><div class="now-ex" id="nowEx"></div></div>
+      <div class="words"><div class="meta" id="nowNo"></div><div class="meta" id="sayNow" hidden>지금 따라 말하세요</div><div class="now-main" id="nowMain"></div><button type="button" class="now-sub" id="nowSub"></button><div class="now-ex" id="nowEx"></div></div>
     </div>
     <div class="buttons" id="buttons">
       <button type="button" id="openSettings" class="round" aria-label="듣기 설정 열기"><svg class="glyph" viewBox="0 0 24 24"><path d="M4 7h8m6 0h2M4 17h2m6 0h8"/><circle cx="15" cy="7" r="2.600"/><circle cx="9" cy="17" r="2.600"/></svg></button>
@@ -210,6 +210,7 @@
 <script>
   // main = line shown big, sub = the line hidden in practice mode; modes: [value, label, stretch of a long track, clips in order].
   // Clips: a = first part of the recording, b = the English reading, k = the Korean translation read by a voice model.
+  // e, n = the English word and its Korean meaning, the two halves of a new "a" clip (the place is in its index entry).
   // The English part holds two readings (300문장: fast, then slow); b1 and b2 are each of them, cut at the pause between.
   const DECKS = {
     s300: { title: '300문장', main: 'ko', sub: 'en', hideLabel: '영어 가리기 (영작 연습)', modes: [['koen', '한국어 → 영어 2번', 'full', ['a', 'b']], ['enko', '영어 2번 → 한국어', 'full', ['b', 'a']], ['en', '영어만', 'tail', ['b']], ['ko', '한국어만', 'head', ['a']], ['custom', '내 순서 (직접 만들기)', 'full']],
@@ -220,8 +221,8 @@
     talk: { title: '대화문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', talk: true, data: 's300', voice: { version: 'm1-1', parts: ['00', '01', '02', '03'].map(n => ({ name: 'toeic-301-part-' + n })) }, music: ['night'], gap: '0.6', modes: [['talk', '대화만 듣기', 'full', ['b1']], ['enko', '영어 → 한국어', 'full', ['b1', 'a']], ['koen', '한국어 → 영어', 'full', ['a', 'b1']], ['shadow', '듣고 따라 말하기', 'full', ['b1', 'p']], ['roleA', 'A 역할은 내가 말하기', 'full', ['b1'], 'A'], ['roleB', 'B 역할은 내가 말하기', 'full', ['b1'], 'B'], ['custom', '내 순서 (직접 만들기)', 'full']],
       tracks: [['a', '한국어'], ['b1', '영어 빠르게'], ['b2', '영어 천천히'], ['p', '따라 말할 시간']], pattern: ['b1', 'a', 'b1'], repeat: ['b1'] },
     // perGroup: one clip bundle per Day, downloaded when that Day is chosen; several Days can be studied together.
-    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, newWords: { keep: [2025, 4007, 6023, 8006, 10023, 10032, 10040, 11033, 15012, 16046, 17054, 18008, 19052, 21047, 22022, 26016, 26032, 27022, 29001, 29047, 29048, 30021, 30037] }, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
-      tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석'], ['p', '따라 말할 시간']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] }
+    toeic: { title: '토익 예문', main: 'en', sub: 'ko', hideLabel: '해석 가리기', perGroup: true, newWords: { keep: [2025, 4007, 6023, 8006, 10023, 10032, 10040, 11033, 15012, 16046, 17054, 18008, 19052, 21047, 22022, 26016, 26032, 27022, 29001, 29047, 29048, 30021, 30037] }, modes: [['full', '단어·뜻 → 예문 2번', 'full', ['a', 'b']], ['sayWord', '단어 따라하기', 'full', ['e', 'p', 'n']], ['sayAll', '단어+예문 따라하기', 'full', ['e', 'p', 'n', 'b1', 'p', 'b2']], ['koen', '한국어 해석 → 예문 2번', 'full', ['k', 'b']], ['enko', '예문 2번 → 한국어 해석', 'full', ['b', 'k']], ['en', '예문만', 'tail', ['b']], ['ko', '한국어 해석만', 'full', ['k']], ['custom', '내 순서 (직접 만들기)', 'full']],
+      tracks: [['a', '단어·뜻'], ['b1', '예문 첫 번째'], ['b2', '예문 두 번째'], ['k', '한국어 해석'], ['p', '따라 말할 시간'], ['e', '영어 단어만'], ['n', '뜻만']], pattern: ['a', 'b1', 'b2'], repeat: ['b1'] }
   };
   // Who says which sentence (its number in 300문장), week by week, each scene only from its own week's 50 sentences.
   // Only numbers here: the text stays in the private sheet.
@@ -355,12 +356,23 @@
     for (let i = 0; i < samples.length; i++) { const at = Math.floor(i * step); samples[i] = Math.max(-1, Math.min(1, (left[at] + right[at]) / 2)) * 32767; }
     return samples;
   }
+  // Where the Korean begins in a "word, meaning" clip, in ms (scripts/toeic_cuts): 0 = no English in it, null = not known.
+  const cutOf = no => { const entry = clips[no] && clips[no].w && clips[no].w.entry; return entry && entry[3] === 1 ? entry[2] : null; };
   async function clipPcm(no, part) {
     const key = no + part; if (pcm.has(key)) return pcm.get(key);
     if (part === 'b1' || part === 'b2') {
       const whole = await clipPcm(no, 'b'); if (!whole) return null;
       const halves = splitReadings(whole) || [whole, whole];
       pcm.set(no + 'b1', halves[0]); pcm.set(no + 'b2', halves[1]); return pcm.get(key);
+    }
+    if (part === 'e' || part === 'n') {
+      const cut = cutOf(no);
+      if (part === 'n') { const all = cut === null ? null : await clipPcm(no, 'a'); return all && all.subarray(Math.round(cut * RATE / 1000)); }
+      if (cut) { const all = await clipPcm(no, 'a'); return all && all.subarray(0, Math.round(cut * RATE / 1000)); }
+      if (cut === null) return clipPcm(no, 'a');   // not known where the meaning begins: both together
+      // A second meaning is read without the word: it is taken from another entry of the same word.
+      const item = state.items.find(one => one.no === no), twin = item && state.items.find(one => one.example === item.example && one.group === item.group && cutOf(one.no));
+      return twin ? clipPcm(twin.no, 'e') : null;
     }
     const clip = clips[no]; if (!clip) return null;
     const from = part === 'k' ? clip.k : part[0] === 'm' ? clip.m : part === 'a' && clip.w || clip; if (!from) return null;   // m1, m2: B's voice, naturally and slowly; w: the word and its new meaning
@@ -436,6 +448,13 @@
       if (part === 'b1' && $('mode').value !== 'custom') use = reading;
       tempo = part[0] === 'b' ? speed : 1;
     }
+    const korean = deck().perGroup ? Number($('koRate').value) || 1 : tempo;
+    if (part === 'k' || part === 'n') tempo = korean;
+    if (part === 'a' && deck().perGroup && korean !== tempo && cutOf(no) !== null) {   // the word at one speed, its meaning at the other
+      const key = [no, 'a', tempo, korean].join('|');
+      if (!pcm.has(key)) { const word = cutOf(no) ? await clipPcm(no, 'e') : null, meaning = await clipPcm(no, 'n'); if (!meaning) return null; pcm.set(key, join([word, meaning].filter(Boolean).map((half, i, all) => { const speed = i === all.length - 1 ? korean : tempo; return speed === 1 ? half : reshape(half, speed); }))); }
+      return pcm.get(key);
+    }
     let samples = null;
     if (deck().talk && item.speaker === 'B' && part[0] === 'b') { samples = await clipPcm(no, 'm' + use[1]); if (samples) use = 'm' + use[1]; }
     if (!samples) samples = await clipPcm(no, use);
@@ -498,14 +517,15 @@
   }
   // The sound of one sentence, part by part with a short gap after each; null when it was called off.
   async function voiceOf(item, round, current) {
-    const out = []; let last = RATE * 2;
+    const out = []; let last = RATE * 2, spoken = 'b';
     for (const part of partsOf(round, item)) {
       // p: silence to say it after the recording; s: silence to say one's own line, as long as its slow reading
       let samples;
-      if (part === 'p') samples = new Int16Array(pauseSamples(last));
+      if (part === 'p') { if (!spoken) continue; samples = new Int16Array(pauseSamples(last)); }
       else if (part === 's') { const slow = await clipPcm(item.src || item.no, 'b2'); samples = new Int16Array(Math.round((slow ? slow.length : last) * 1.2)); }
       else samples = await heard(item, part);
       if (!current()) return null;
+      if (part === 'p' || part === 's') samples.say = spoken; else spoken = samples && samples.length ? part : '';
       if (samples && samples.length) { out.push(samples, quiet); if (part !== 'p' && part !== 's') last = samples.length; }
     }
     if (out.length && Number($('gap').value)) out.push(new Int16Array(Math.round(RATE * Number($('gap').value))));
@@ -517,12 +537,12 @@
     queue = queue.slice(); const cursor = { i: from.i, r: from.r || 0 };
     while (t < seconds && segs.length < 600) {
       if (cursor.i >= queue.length) { if (segs.length && !added) break; queue = freshQueue(); cursor.i = cursor.r = 0; added = 0; if (!queue.length) break; }
-      const item = queue[cursor.i], round = cursor.r, start = t;
+      const item = queue[cursor.i], round = cursor.r, start = t, say = [];
       step(cursor, queue.length);
       if (segs.length && !wanted(item)) continue;
       const voice = await voiceOf(item, round, current); if (!voice) return null;
-      voice.forEach(samples => { chunks.push(samples); t += samples.length / RATE; });
-      if (t > start) { segs.push({ item, start, end: t, round, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
+      voice.forEach(samples => { chunks.push(samples); if (samples.say) say.push([t, t + samples.length / RATE, samples.say]); t += samples.length / RATE; });
+      if (t > start) { segs.push({ item, start, end: t, round, say, next: { ...cursor }, nextItem: queue[cursor.i] }); added++; } else if (!segs.length && cursor.i >= queue.length) break;
     }
     if (!segs.length) return null;
     const m0 = from.m || 0;
@@ -672,7 +692,8 @@
     bits.push($('mode').value === 'custom' ? orders.first.map(trackNo).join('→') + (repeating() ? ' / 다시 ' + (orders.repeat.map(trackNo).join('→') || '없음') : '') : ($('mode').selectedOptions[0] || {}).text || '');
     if (chunkSize() > 1) bits.push(chunkSize() + '문장씩 ' + chunkTimes() + '번');
     if ($('order').value === 'shuffle') bits.push('섞기');
-    if (!deck().talk && $('rate').value !== '1') bits.push($('rate').value + '배');
+    if (!deck().talk && $('rate').value !== '1') bits.push((deck().perGroup ? '영어 ' : '') + $('rate').value + '배');
+    if (deck().perGroup && $('koRate').value !== '1') bits.push('한국어 ' + $('koRate').value + '배');
     const playing = chosenSongs(); if (playing.length) bits.push('♪ ' + (playing.length > 1 ? playing.length + '곡' : songName(playing[0])));
     $('settingsSummary').textContent = bits.filter(Boolean).join(' · ');
   }
@@ -680,7 +701,7 @@
     $('controls').hidden = !open; $('settingsToggle').setAttribute('aria-expanded', String(open));
     store('sentenceSettingsOpen', open ? '1' : '0');
   }
-  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, pace: $('pace').value, gap: $('gap').value, music: [...musicOn], musicLevel: $('musicLevel').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
+  function savePrefs() { settingsSummary(); store(prefKey(), JSON.stringify({ filter: $('filter').value, mode: $('mode').value, order: $('order').value, rate: $('rate').value, koRate: $('koRate').value, group: $('group').value, days: [...pickedDays], from: $('from').value, to: $('to').value, hide: $('hide').checked, week: $('week').value, weeks: [...picked], pattern: [...orders.first], patternRepeat: [...orders.repeat], pauseLen: $('pauseLen').value, pace: $('pace').value, gap: $('gap').value, music: [...musicOn], musicLevel: $('musicLevel').value, chunk: $('chunk').value, chunkTimes: $('chunkTimes').value, startDate: $('startDate').value, review: $('review').checked, last: state.current ? state.current.no : prefs.last })); }
   function segment(item) {
     const mode = deck().modes.find(m => m[0] === $('mode').value) || deck().modes[0];
     return mode[2] === 'tail' ? [item.enStart, item.end] : mode[2] === 'head' ? [item.start, item.enStart] : [item.start, item.end];
@@ -812,7 +833,14 @@
   });
   // iOS can stop sending timeupdate after the screen was off while the sound goes on, so the place is also looked up
   // four times a second and whenever the app is seen again.
-  function follow() { if (clips && !audio.paused && onProgram()) onProgramTime(); }
+  function follow() { if (clips && !audio.paused && onProgram()) onProgramTime(); sayCue(); }
+  // While the learner is to speak the player says so, in the place of the number.
+  function sayCue() {
+    const t = audio.currentTime, turn = clips && onProgram() && nowSeg && nowSeg.say.find(([from, to]) => t >= from && t < to), on = !!turn;
+    if (on) { const text = '지금 ' + (turn[2] === 'e' ? '단어를 ' : deck().perGroup ? '예문을 ' : '') + '따라 말하세요'; if ($('sayNow').textContent !== text) $('sayNow').textContent = text; }
+    if ($('sayNow').hidden === on) { $('sayNow').hidden = !on; $('nowNo').hidden = on; }
+  }
+  audio.addEventListener('timeupdate', sayCue);
   setInterval(follow, 250);
   ['pageshow', 'focus'].forEach(type => window.addEventListener(type, follow));
   // Keep the list on the sentence being played, unless the user scrolled it in the last few seconds.
@@ -985,7 +1013,7 @@
   $('makeMp3').addEventListener('click', makeMp3);
   ['change', 'click'].forEach(type => $('controls').addEventListener(type, event => { if (!saving && !event.target.closest('.save')) clearSaved(); }));   // the file no longer matches
   $('rate').addEventListener('change', () => { if (!clips) audio.playbackRate = audio.defaultPlaybackRate = Number($('rate').value) || 1; });
-  ['rate', 'pace', 'gap'].forEach(id => $(id).addEventListener('change', () => { savePrefs(); retune(); }));
+  ['rate', 'koRate', 'pace', 'gap'].forEach(id => $(id).addEventListener('change', () => { savePrefs(); retune(); }));
   $('hide').addEventListener('change', () => { state.revealed.clear(); render(); savePrefs(); });
   function switchDeck(id) { flushPlays(); savePrefs(); stop(); deckId = id; history.replaceState(null, '', location.pathname); loadDeck(); }
   // Views: a tab that is playing is not left. Its page goes on behind, and the other tab opens in a page of its own (a
@@ -1065,12 +1093,12 @@
     $('hideLabel').textContent = deck().hideLabel;
     const valid = list => Array.isArray(list) && list.every(part => deck().tracks.some(t => t[0] === part)) ? list.slice(0, 12) : null;
     orders.first = valid(prefs.pattern) || deck().pattern.slice(); orders.repeat = valid(prefs.patternRepeat) || deck().repeat.slice();
-    Object.entries({ filter: 'left', order: 'seq', rate: '1', chunk: '1', chunkTimes: '2', pauseLen: '1', pace: 'slow', gap: deck().gap || '0', musicLevel: '0.25' }).forEach(([id, value]) => { $(id).value = value; });
-    ['filter', 'mode', 'order', 'rate', 'chunk', 'chunkTimes', 'pauseLen', 'pace', 'gap', 'musicLevel'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
+    Object.entries({ filter: 'left', order: 'seq', rate: '1', koRate: '1.3', chunk: '1', chunkTimes: '2', pauseLen: '1', pace: 'slow', gap: deck().gap || '0', musicLevel: '0.25' }).forEach(([id, value]) => { $(id).value = value; });
+    ['filter', 'mode', 'order', 'rate', 'koRate', 'chunk', 'chunkTimes', 'pauseLen', 'pace', 'gap', 'musicLevel'].forEach(id => { if (prefs[id] && [...$(id).options].some(o => o.value === prefs[id])) $(id).value = prefs[id]; });
     // A conversation keeps its lines and their order.
     if (deck().talk) { $('filter').value = 'all'; $('order').value = 'seq'; }
     $('filterLabel').hidden = $('orderLabel').hidden = !!deck().talk; $('groupName').textContent = deck().talk ? '장면' : 'Day'; $('buttons').classList.toggle('three', !!deck().talk);
-    $('rateLabel').hidden = !!deck().talk; $('paceLabel').hidden = !deck().talk;
+    $('rateLabel').hidden = !!deck().talk; $('paceLabel').hidden = !deck().talk; $('koRateLabel').hidden = !deck().perGroup; $('rateName').textContent = deck().perGroup ? '영어 속도' : '속도';
     // Before several songs could be chosen the setting was one word.
     const music = Array.isArray(prefs.music) ? prefs.music : prefs.music === 'all' ? ['swing', 'bossa', 'night'] : prefs.music === 'none' ? [] : prefs.music ? [prefs.music] : deck().music || [];
     musicOn.clear(); music.forEach(name => musicOn.add(name));

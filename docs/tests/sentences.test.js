@@ -47,6 +47,12 @@ function voiceBundle(items) {
   const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
   return Buffer.concat([Buffer.from('SCB1'), size, head, ...items.flatMap(() => [fast, slow])]);
 }
+// "Word, meaning" clips of Day 01 whose index says where the Korean begins: 1001 has 0.4 s of English before 0.6 s of Korean, 1002 only Korean.
+function markedBundle() {
+  const CLIP = clipOf(1), index = { 1001: [0, CLIP.length, 400, 1], 1002: [CLIP.length, CLIP.length, 0, 1] };
+  const head = Buffer.from(JSON.stringify(index)), size = Buffer.alloc(4); size.writeUInt32BE(head.length);
+  return Buffer.concat([Buffer.from('SCB1'), size, head, CLIP, CLIP]);
+}
 const TOEIC = [1001, 1002, 2001].map(no => ({ no, ko: '해석 ' + no, en: 'Sentence ' + no, start: 0, enStart: 1, end: 3, state: '못외움', memorized: '', plays: 0, example: 'word' + no, exampleKo: '뜻', group: no < 2000 ? 'Day 01' : 'Day 02' }));
 let browser, server, base;
 before(async () => {
@@ -62,7 +68,7 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, toeicWords = false, readings = false, voiceB = false } = {}) {
+async function open(context, { prefs, query = '', items = ITEMS, bundle = false, offline = false, toeicDays = null, toeicKorean = false, toeicWords = false, toeicMarks = false, readings = false, voiceB = false } = {}) {
   context = context || await browser.newContext();
   const page = await context.newPage(), calls = [];
   await page.route(API, async route => {
@@ -72,6 +78,7 @@ async function open(context, { prefs, query = '', items = ITEMS, bundle = false,
     const toeicDeck = () => ({ items: JSON.parse(JSON.stringify(TOEIC)), audio: { parts: [], groups: Object.fromEntries((toeicDays || ['Day 01']).concat(toeicKorean ? ['Day 101'] : [], toeicWords ? ['Day 201'] : []).map(day => [day, { version: 'a', parts: [{ name: 'toeic-' + day.slice(4) + '-part-00' }] }])) } });
     const result = body.fn === 'sentenceDeckLoad' && body.args[0] === 'toeic' ? toeicDeck()
       : body.fn === 'sentenceAudioPart' && /^toeic-301/.test(body.args[0]) ? (!voiceB ? 0 : body.args[0].endsWith('00') ? voiceBundle(items).toString('base64') : '')
+      : body.fn === 'sentenceAudioPart' && toeicMarks && /^toeic-201/.test(body.args[0]) ? markedBundle().toString('base64')
       : body.fn === 'sentenceAudioPart' && /^toeic-/.test(body.args[0]) ? bundleBytes(TOEIC.filter(i => i.group === 'Day ' + body.args[0].split('-')[1].slice(-2)), body.args[0].split('-')[1].length > 2 ? 0.25 : 0.5).toString('base64')
       : body.fn === 'sentenceDeckLoad' ? { items: JSON.parse(JSON.stringify(items)), audio: { parts: [{ name: 'part-00', size: 3 }, { name: 'part-01', size: 3 }], version: 'v1' } }
       : body.fn === 'sentenceAudioPart' ? (bundle ? (body.args[0] === 'part-00' ? bundleBytes(items, 0.5, readings ? twoReadings() : null).toString('base64') : '') : Buffer.from('abc').toString('base64'))
@@ -393,7 +400,8 @@ test('TOEIC tab: "한국어 해석 → 예문" fetches the Korean readings and p
   await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
   const toeicParts = () => calls.filter(c => c.fn === 'sentenceAudioPart').map(c => c.args[0]).filter(n => /^toeic/.test(n));
   assert.deepStrictEqual(toeicParts(), ['toeic-01-part-00'], 'Korean readings are not fetched until a mode needs them');
-  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['full', 'koen', 'enko', 'en', 'ko', 'custom']);
+  assert.deepStrictEqual(await page.$$eval('#mode option', o => o.map(x => x.value)), ['full', 'sayWord', 'sayAll', 'koen', 'enko', 'en', 'ko', 'custom']);
+  await page.selectOption('#koRate', '1');
   await page.selectOption('#mode', 'koen');
   await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
   assert.ok(toeicParts().includes('toeic-101-part-00'));
@@ -420,6 +428,50 @@ test('TOEIC tab: the new reading of the word and its meaning takes the place of 
     delete clips[1001].w; pcm.clear(); out.push((await clipPcm(1001, 'a')).length / 22050); return out; });
   [0.25, 0.5, 0.5].forEach((want, i) => assert.ok(Math.abs(lengths[i] - want) < 0.03, lengths.join()));
   assert.deepStrictEqual(await page.evaluate(() => [!!clips[1002], !!clips[1002].w]), [true, false]);
+  await context.close();
+});
+
+test('TOEIC tab: the Korean has a speed of its own, the English keeps its own', async () => {
+  const { page, context } = await open(null, { bundle: true, toeicWords: true, toeicMarks: true, toeicKorean: true });
+  assert.ok(await page.$eval('#koRateLabel', n => n.hidden), '300 sentences: one speed');
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  assert.deepStrictEqual(await page.evaluate(() => [$('koRateLabel').hidden, $('koRate').value, $('rateName').textContent]), [false, '1.3', '영어 속도']);
+  const length = (no, part) => page.evaluate(async ([no, part]) => (await heard(state.items.find(one => one.no === no), part)).length / 22050, [no, part]);
+  const near = async (no, part, want) => { const got = await length(no, part); assert.ok(Math.abs(got - want) < 0.05, [no, part, got, want].join()); };
+  await page.selectOption('#koRate', '2');
+  await near(1001, 'a', 0.4 + 0.3); await near(1002, 'a', 0.5); await near(1001, 'n', 0.3); await near(1001, 'e', 0.4); await near(1001, 'b', 0.5);
+  await page.selectOption('#rate', '0.8');
+  await near(1001, 'a', 0.5 + 0.3); await near(1001, 'b', 0.625); await near(1001, 'n', 0.3);
+  await page.selectOption('#koRate', '1'); await page.selectOption('#rate', '1');
+  await near(1001, 'a', 1); await near(1001, 'n', 0.6);
+  await page.selectOption('#koRate', '1.5');
+  await page.evaluate(() => { delete clips[1001].w.entry[3]; pcm.clear(); });   // not marked yet: played as it is
+  await near(1001, 'a', 1); await near(1001, 'e', 1); assert.strictEqual(await page.evaluate(() => clipPcm(1001, 'n')), null);
+  await page.reload(); await page.waitForFunction(() => /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.evaluate(() => document.querySelector('[data-deck="toeic"]').click());
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문'); assert.strictEqual(await page.$eval('#koRate', n => n.value), '1.5');
+  await context.close();
+});
+
+test('TOEIC tab: "따라하기" leaves time to say the word and the sentence, and the player says when', async () => {
+  const { page, context } = await open(null, { bundle: true, toeicWords: true, toeicMarks: true });
+  await page.click('[data-deck="toeic"]');
+  await page.waitForFunction(() => document.getElementById('title').textContent === '토익 예문' && /준비 완료/.test(document.getElementById('notice').textContent));
+  await page.selectOption('#koRate', '1'); assert.ok(await page.$eval('#pauseLabel', n => n.hidden));
+  await page.selectOption('#mode', 'sayWord'); assert.ok(!(await page.$eval('#pauseLabel', n => n.hidden)) && await page.$eval('#patternBox', n => n.hidden));
+  const voice = no => page.evaluate(async no => (await voiceOf(state.items.find(one => one.no === no), 0, () => true)).filter(c => c !== quiet).map(c => [!!c.say, Math.round(c.length / 2205) / 10]), no);
+  assert.deepStrictEqual(await voice(1001), [[false, 0.4], [true, 0.4], [false, 0.6]]);
+  assert.deepStrictEqual(await voice(1002), [[false, 1]], 'no word to say: no silence');
+  await page.evaluate(() => { state.items[1].example = state.items[0].example; });
+  assert.deepStrictEqual(await voice(1002), [[false, 0.4], [true, 0.4], [false, 1]], 'the second meaning borrows the word');
+  await page.selectOption('#mode', 'sayAll'); await page.selectOption('#pauseLen', '2');
+  assert.deepStrictEqual(await voice(1001), [[false, 0.4], [true, 0.8], [false, 0.6], [false, 0.5], [true, 1], [false, 0.5]]);
+  await page.selectOption('#pauseLen', 's5'); await page.click('#play');
+  await page.waitForFunction(() => !$('sayNow').hidden && $('nowNo').hidden && /따라 말하세요/.test($('sayNow').textContent));
+  await page.waitForFunction(() => $('sayNow').textContent === '지금 단어를 따라 말하세요');
+  await page.waitForFunction(() => $('sayNow').hidden && !$('nowNo').hidden);
+  await page.waitForFunction(() => !$('sayNow').hidden && $('sayNow').textContent === '지금 예문을 따라 말하세요');
   await context.close();
 });
 

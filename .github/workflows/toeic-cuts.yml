@@ -28,5 +28,5 @@ jobs:
           STUDY_API_URL: ${{ secrets.STUDY_API_URL }}
           STUDY_API_KEY: ${{ secrets.STUDY_API_KEY }}
           DAYS: ${{ matrix.days }}
-          SAVE: '0'
+          SAVE: '1'
         run: python scripts/toeic_cuts/cuts.py
